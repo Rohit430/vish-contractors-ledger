@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="app-build" content="2026-12-05-01" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -141,6 +142,29 @@
       flex-shrink: 0;
       background: #F87171;
       box-shadow: 0 0 6px rgba(248, 113, 113, 0.75);
+    }
+
+    .install-pill-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: var(--radius-full);
+      font-size: 0.76rem;
+      font-weight: 700;
+      border: 1px solid rgba(212, 175, 55, 0.6);
+      background: rgba(212, 175, 55, 0.16);
+      color: #FBF6EA;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .install-pill-btn:hover {
+      background: rgba(212, 175, 55, 0.26);
+    }
+
+    .install-pill-btn.hidden {
+      display: none;
     }
 
     /* ==========================================================================
@@ -1366,6 +1390,10 @@
         <span class="sync-dot"></span>
         <span>Offline &middot; Local</span>
       </div>
+      <button type="button" id="installAppBtn" class="install-pill-btn hidden" onclick="installSiteLedgerApp()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
+        <span>Install App</span>
+      </button>
       <button class="btn-gold desktop-add-btn" onclick="openTxModal()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         Add Entry
@@ -1579,6 +1607,24 @@
       <div class="modal-footer">
         <button type="button" class="btn-secondary" onclick="closeModal('confirmModal')">Cancel</button>
         <button type="button" id="confirmOkBtn" class="btn-terracotta">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: iOS INSTALL INSTRUCTIONS -->
+  <div id="iosInstallModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('iosInstallModal')">
+    <div class="modal-box" style="max-width: 400px;">
+      <div class="modal-header">
+        <h2>Install on iPhone / iPad</h2>
+        <button class="icon-btn" onclick="closeModal('iosInstallModal')" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size: 0.9rem; color: var(--text-secondary); line-height: 1.55;">Tap the <strong>Share</strong> button at the bottom of Safari and choose <strong>"Add to Home Screen"</strong>.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" onclick="closeModal('iosInstallModal')">Got It</button>
       </div>
     </div>
   </div>
@@ -2805,14 +2851,108 @@
     }
 
     /* ========================================================================
-       INIT & ONLINE/OFFLINE LISTENERS + LIVE SYNC
+       PWA INSTALL, AUTO-UPDATE & ONLINE/OFFLINE LIVE SYNC
        ======================================================================== */
+    const APP_BUILD = '2026-12-05-01';
+    let _deferredInstallPrompt = null;
+    let _swReg = null;
+    let _updateChecking = false;
+    let _updatePendingReload = false;
+
+    function isAppStandalone() {
+      return Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || Boolean(window.navigator.standalone);
+    }
+
+    function isIosSafariBrowser() {
+      const ua = navigator.userAgent || '';
+      const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      return isIOS && !/CriOS|FxiOS|EdgiOS|OPiOS/.test(ua);
+    }
+
+    function updateInstallButtonUI() {
+      const btn = document.getElementById('installAppBtn');
+      if (!btn) return;
+      const show = !isAppStandalone() && (Boolean(_deferredInstallPrompt) || isIosSafariBrowser());
+      btn.classList.toggle('hidden', !show);
+    }
+
+    async function installSiteLedgerApp() {
+      if (_deferredInstallPrompt) {
+        try {
+          _deferredInstallPrompt.prompt();
+          const choice = await _deferredInstallPrompt.userChoice;
+          if (choice && choice.outcome === 'accepted') {
+            _deferredInstallPrompt = null;
+            updateInstallButtonUI();
+          }
+        } catch (e) {}
+        return;
+      }
+      if (isIosSafariBrowser()) {
+        openModal('iosInstallModal');
+      }
+    }
+
+    function isLedgerBusyEditing() {
+      if (document.querySelector('.modal-backdrop.open')) return true;
+      const ae = document.activeElement;
+      return Boolean(ae && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName));
+    }
+
+    async function tryPerformAppReload(freshHtml) {
+      if (!_updatePendingReload || isLedgerBusyEditing()) return;
+      _updatePendingReload = false;
+      try {
+        if ('caches' in window && freshHtml) {
+          const keys = await caches.keys();
+          await Promise.all(keys.map(k => caches.open(k).then(c => c.put('./index.html', new Response(freshHtml, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })))));
+        }
+      } catch (e) {}
+      showToast('New update found, refreshing...');
+      setTimeout(() => { window.location.reload(); }, 550);
+    }
+
+    async function checkForAppUpdate() {
+      if (_updateChecking || !location.protocol.startsWith('http')) return;
+      _updateChecking = true;
+      try {
+        if (_swReg) {
+          _swReg.update().catch(() => {});
+        }
+        const res = await fetch('./index.html?_v=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) return;
+        const html = await res.text();
+        const m = html.match(/<meta\s+name=["']app-build["']\s+content=["']([^"']+)["']/i);
+        const remoteBuild = m ? m[1] : '';
+        if (remoteBuild && remoteBuild !== APP_BUILD) {
+          _updatePendingReload = true;
+          tryPerformAppReload(html);
+        }
+      } catch (e) {
+      } finally {
+        _updateChecking = false;
+      }
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      _deferredInstallPrompt = e;
+      updateInstallButtonUI();
+    });
+
+    window.addEventListener('appinstalled', () => {
+      _deferredInstallPrompt = null;
+      updateInstallButtonUI();
+      showToast('App installed!');
+    });
+
     window.addEventListener('online', () => {
       if (state.pendingSync) {
         pushToSheets();
       } else {
         fetchFromSheets(true);
       }
+      checkForAppUpdate();
     });
 
     window.addEventListener('offline', () => {
@@ -2822,22 +2962,46 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         fetchFromSheets(true);
+        checkForAppUpdate();
       }
+    });
+
+    window.addEventListener('focus', () => {
+      fetchFromSheets(true);
     });
 
     window.addEventListener('DOMContentLoaded', () => {
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        let _reloadedForSw = false;
+        navigator.serviceWorker.addEventListener('controllerchange', () => {
+          if (_reloadedForSw || isLedgerBusyEditing()) return;
+          _reloadedForSw = true;
+          window.location.reload();
+        });
+        navigator.serviceWorker.register('./sw.js').then((reg) => {
+          _swReg = reg;
+          reg.update().catch(() => {});
+        }).catch(() => {});
       }
+      updateInstallButtonUI();
       loadDB();
       setOfflineIndicator(!navigator.onLine);
       render();
       fetchFromSheets(false);
+      setTimeout(checkForAppUpdate, 2500);
       setInterval(() => {
         if (document.visibilityState === 'visible') {
           fetchFromSheets(true);
         }
+        if (_updatePendingReload) {
+          tryPerformAppReload(null);
+        }
       }, 15000);
+      setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          checkForAppUpdate();
+        }
+      }, 25000);
     });
   </script>
 </body>
