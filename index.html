@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-05-01" />
+  <meta name="app-build" content="2026-12-07-01" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -80,7 +80,7 @@
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
       font-variant-numeric: tabular-nums;
-      overflow-x: hidden;
+      overflow-x: clip;
       background-color: var(--bg-canvas);
       background-image:
         var(--noise-svg),
@@ -1248,13 +1248,13 @@
       bottom: 0;
       left: 0;
       right: 0;
-      height: var(--bottom-nav-h);
+      min-height: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom));
       background: rgba(13, 59, 46, 0.96);
       backdrop-filter: blur(14px);
       -webkit-backdrop-filter: blur(14px);
       border-top: 1px solid rgba(197, 154, 66, 0.35);
       z-index: 45;
-      padding: 0 8px env(safe-area-inset-bottom);
+      padding: 4px 8px calc(4px + env(safe-area-inset-bottom));
       align-items: center;
       justify-content: space-around;
     }
@@ -1280,7 +1280,7 @@
       display: none;
       position: fixed;
       right: 18px;
-      bottom: calc(var(--bottom-nav-h) + 16px);
+      bottom: calc(var(--bottom-nav-h) + env(safe-area-inset-bottom) + 16px);
       z-index: 46;
       background: linear-gradient(135deg, #D2A84D 0%, #B0842A 100%);
       color: #0B2E24;
@@ -1338,9 +1338,12 @@
       .desktop-nav-links, .desktop-add-btn { display: none; }
       .mobile-bottom-nav { display: flex; }
       .mobile-fab { display: inline-flex; }
-      .top-nav { padding: 0 14px; }
-      .sync-pill { padding: 5px 10px; font-size: 0.72rem; }
-      .main-container { padding: 16px 14px 130px; }
+      .top-nav { padding: 0 12px; gap: 8px; }
+      .brand { min-width: 0; }
+      .brand-text { min-width: 0; }
+      .brand-text h1, .brand-text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sync-pill, .install-pill-btn { padding: 5px 9px; font-size: 0.72rem; }
+      .main-container { padding: 16px 14px calc(130px + env(safe-area-inset-bottom)); }
       .hero-panel { padding: 18px 16px; }
       .hero-kpi-val { font-size: 1.24rem; }
       .kpi-grid-6 { grid-template-columns: repeat(2, 1fr); }
@@ -1457,7 +1460,7 @@
           <div class="form-row-2">
             <div class="form-group">
               <label class="form-label" for="txAmount">Amount (₹) *</label>
-              <input type="number" id="txAmount" class="form-input" placeholder="e.g. 25000" min="1" step="any" required />
+              <input type="number" id="txAmount" class="form-input" placeholder="e.g. 25000" min="0.01" step="any" required />
             </div>
             <div class="form-group">
               <label class="form-label" for="txDate">Date *</label>
@@ -1516,7 +1519,7 @@
           <div class="form-row-2">
             <div class="form-group">
               <label class="form-label" for="adjAmount">Amount (₹) *</label>
-              <input type="number" id="adjAmount" class="form-input" placeholder="e.g. 45000" min="1" step="any" required />
+              <input type="number" id="adjAmount" class="form-input" placeholder="e.g. 45000" min="0.01" step="any" required />
             </div>
             <div class="form-group">
               <label class="form-label" for="adjDate">Date *</label>
@@ -1634,6 +1637,7 @@
        CONSTANTS & APPLICATION STATE
        ======================================================================== */
     const STORAGE_KEY = 'vish_contractors_data_v2';
+    const PENDING_SYNC_KEY = 'vish_contractors_pending_v2';
     const SHEETS_API_URL = 'https://script.google.com/macros/s/AKfycbyaJ8GYSz9qPIpR4G_f0-h5ig6JfO4DdghQFkpuzGkgzaRd6pfd_fZbOvCUw8Y15Gx0/exec';
 
     const EXPENSE_CATEGORIES = [
@@ -1675,7 +1679,7 @@
         type: 'addition'
       },
       isOffline: !navigator.onLine,
-      pendingSync: false,
+      pendingSync: (function() { try { return localStorage.getItem(PENDING_SYNC_KEY) === '1'; } catch (_) { return false; } })(),
       db: {
         sites: [],
         adjustments: [],
@@ -1685,39 +1689,58 @@
 
     let confirmCallback = null;
     let _lastDbSnap = '';
+    let _localMutationSeq = 0;
+    let _pushInFlight = false;
+    let _pushQueued = false;
+    let _pendingRender = false;
+
+    function setPendingSyncFlag(val) {
+      state.pendingSync = Boolean(val);
+      try {
+        if (val) localStorage.setItem(PENDING_SYNC_KEY, '1');
+        else localStorage.removeItem(PENDING_SYNC_KEY);
+      } catch (_) {}
+    }
+
+    function fetchWithTimeout(url, options, timeoutMs) {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 15000) : null;
+      const opts = ctrl ? Object.assign({}, options || {}, { signal: ctrl.signal }) : (options || {});
+      return fetch(url, opts).finally(() => { if (timer) clearTimeout(timer); });
+    }
 
     /* ========================================================================
        LOCAL CACHE & LIVE GOOGLE SHEETS SYNC
        ======================================================================== */
     function normalizeDB(rawDb) {
-      const sites = (Array.isArray(rawDb.sites) ? rawDb.sites : []).map(s => ({
-        id: s.id || generateId('site'),
+      const sites = (Array.isArray(rawDb.sites) ? rawDb.sites : []).map((s, idx) => ({
+        id: s.id || `site_row_${idx}_${String(s.name || '').slice(0, 12)}`,
         name: s.name || '',
         clientName: s.clientName || '',
         address: s.address || '',
         quotation: Number(s.quotation !== undefined ? s.quotation : s.originalQuote) || 0,
         status: s.status || 'Active',
-        createdAt: s.createdAt || todayISO()
+        createdAt: s.createdAt || ''
       }));
-      const transactions = (Array.isArray(rawDb.transactions) ? rawDb.transactions : []).map(t => ({
-        id: t.id || generateId('tx'),
+      const transactions = (Array.isArray(rawDb.transactions) ? rawDb.transactions : []).map((t, idx) => ({
+        id: t.id || `tx_row_${idx}_${String(t.siteId || '')}_${String(t.date || '')}`,
         siteId: t.siteId || '',
-        date: t.date || todayISO(),
+        date: t.date || '',
         type: t.type === 'payment' ? 'payment' : 'expense',
         category: t.category || 'Misc',
         amount: Number(t.amount) || 0,
-        paymentMode: t.paymentMode || 'Cash',
+        paymentMode: PAYMENT_MODES.includes(t.paymentMode) ? t.paymentMode : (t.paymentMode || 'Cash'),
         note: t.note || '',
-        createdAt: t.createdAt || t.date || todayISO()
+        createdAt: t.createdAt || t.date || ''
       }));
-      const adjustments = (Array.isArray(rawDb.adjustments) ? rawDb.adjustments : []).map(a => ({
-        id: a.id || generateId('adj'),
+      const adjustments = (Array.isArray(rawDb.adjustments) ? rawDb.adjustments : []).map((a, idx) => ({
+        id: a.id || `adj_row_${idx}_${String(a.siteId || '')}_${String(a.date || '')}`,
         siteId: a.siteId || '',
-        date: a.date || todayISO(),
+        date: a.date || '',
         type: (a.type === 'addition' || a.type === 'extra') ? 'addition' : 'deduction',
         amount: Number(a.amount) || 0,
         reason: a.reason || '',
-        createdAt: a.createdAt || a.date || todayISO()
+        createdAt: a.createdAt || a.date || ''
       }));
       return { sites, transactions, adjustments };
     }
@@ -1754,7 +1777,9 @@
     }
 
     function saveDB() {
+      _localMutationSeq++;
       _lastDbSnap = JSON.stringify(state.db);
+      setPendingSyncFlag(true);
       saveLocalCache();
       pushToSheets();
     }
@@ -1764,12 +1789,21 @@
         setOfflineIndicator(true);
         return;
       }
-      if (isSilent && state.pendingSync) return;
+      if (state.pendingSync || _pushInFlight) return;
+      const startSeq = _localMutationSeq;
       try {
         const sep = SHEETS_API_URL.includes('?') ? '&' : '?';
-        const res = await fetch(SHEETS_API_URL + sep + '_t=' + Date.now(), { cache: 'no-store' });
+        const res = await fetchWithTimeout(SHEETS_API_URL + sep + '_t=' + Date.now(), { cache: 'no-store' }, 15000);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
+        const text = await res.text();
+        if (text.trim().startsWith('<')) throw new Error('Apps Script returned HTML');
+        const json = JSON.parse(text);
+
+        // Do not overwrite edits made while GET was in flight
+        if (_localMutationSeq !== startSeq || state.pendingSync || _pushInFlight) {
+          return;
+        }
+
         if (json && json.status === 'ok') {
           const nextDb = normalizeDB({
             sites: json.sites || [],
@@ -1777,33 +1811,41 @@
             adjustments: json.adjustments || []
           });
           const nextSnap = JSON.stringify(nextDb);
-          state.pendingSync = false;
           setOfflineIndicator(false);
           if (nextSnap !== _lastDbSnap) {
             state.db = nextDb;
             _lastDbSnap = nextSnap;
             saveLocalCache();
-            const ae = document.activeElement;
-            const typing = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.tagName === 'SELECT');
-            if (!typing) render();
+            if (isLedgerBusyEditing()) {
+              _pendingRender = true;
+            } else {
+              render();
+            }
           }
         } else {
           throw new Error((json && json.message) || 'Invalid Sheets response');
         }
       } catch (err) {
         console.error('Google Sheets GET failed:', err);
-        setOfflineIndicator(true);
+        if (!isSilent) setOfflineIndicator(true);
       }
     }
 
     async function pushToSheets() {
       if (!navigator.onLine) {
-        state.pendingSync = true;
+        setPendingSyncFlag(true);
         setOfflineIndicator(true);
         return;
       }
+      if (_pushInFlight) {
+        _pushQueued = true;
+        return;
+      }
+      _pushInFlight = true;
+      _pushQueued = false;
+      const pushSeq = _localMutationSeq;
       try {
-        const res = await fetch(SHEETS_API_URL, {
+        const res = await fetchWithTimeout(SHEETS_API_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({
@@ -1811,19 +1853,29 @@
             transactions: state.db.transactions,
             adjustments: state.db.adjustments
           })
-        });
+        }, 15000);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const json = await res.json();
+        const text = await res.text();
+        if (text.trim().startsWith('<')) throw new Error('Apps Script returned HTML');
+        const json = JSON.parse(text);
         if (json && json.status === 'ok') {
-          state.pendingSync = false;
+          if (_localMutationSeq === pushSeq) {
+            setPendingSyncFlag(false);
+          }
           setOfflineIndicator(false);
         } else {
           throw new Error((json && json.message) || 'Sync error');
         }
       } catch (err) {
         console.error('Google Sheets POST failed:', err);
-        state.pendingSync = true;
+        setPendingSyncFlag(true);
         setOfflineIndicator(true);
+      } finally {
+        _pushInFlight = false;
+        if (_pushQueued || (_localMutationSeq !== pushSeq && navigator.onLine)) {
+          _pushQueued = false;
+          pushToSheets();
+        }
       }
     }
 
@@ -1935,6 +1987,7 @@
     }
 
     function render() {
+      _pendingRender = false;
       updateNavHighlights();
       const app = document.getElementById('app');
 
@@ -2063,7 +2116,7 @@
       const s = getSiteStats(site);
       const statusClass = 'status-' + site.status.replace(/\s+/g, '');
       return `
-        <div class="site-card" onclick="navigate('siteDetail', '${site.id}')">
+        <div class="site-card" onclick="navigate('siteDetail', ${escAttrJson(site.id)})">
           <div class="site-card-top">
             <div>
               <div class="site-name">
@@ -2133,7 +2186,7 @@
                 <span class="tx-badge">${escapeHTML(tx.paymentMode)}</span>
               </div>
               <div class="tx-meta">
-                <span>${formatDate(tx.date)}</span>
+                <span>${escapeHTML(formatDate(tx.date))}</span>
                 ${showSiteName && site ? `<span>&bull; <strong>${escapeHTML(site.name)}</strong></span>` : ''}
               </div>
               ${tx.note ? `<div class="tx-note">${escapeHTML(tx.note)}</div>` : ''}
@@ -2145,10 +2198,10 @@
               ${isPay ? '+' : '-'} ${formatINR(tx.amount)}
             </div>
             <div class="tx-actions">
-              <button class="icon-btn" title="Edit Entry" onclick="event.stopPropagation(); openTxModal('${tx.id}')">
+              <button class="icon-btn" title="Edit Entry" onclick="event.stopPropagation(); openTxModal(${escAttrJson(tx.id)})">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
               </button>
-              <button class="icon-btn danger" title="Delete Entry" onclick="event.stopPropagation(); confirmDeleteTx('${tx.id}')">
+              <button class="icon-btn danger" title="Delete Entry" onclick="event.stopPropagation(); confirmDeleteTx(${escAttrJson(tx.id)})">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
               </button>
             </div>
@@ -2160,9 +2213,8 @@
     /* ------------------------------------------------------------------------
        VIEW 2: ALL SITES
        ------------------------------------------------------------------------ */
-    function renderSitesView() {
-      const statuses = ['All', 'Active', 'Completed', 'On Hold'];
-      const filtered = state.db.sites.filter(s => {
+    function getFilteredSites() {
+      return state.db.sites.filter(s => {
         const matchStatus = state.siteFilterStatus === 'All' || s.status === state.siteFilterStatus;
         const q = state.siteSearch.trim().toLowerCase();
         const matchSearch = !q ||
@@ -2171,11 +2223,38 @@
           s.address.toLowerCase().includes(q);
         return matchStatus && matchSearch;
       });
+    }
+
+    function renderSitesGridMarkup(filtered) {
+      if (filtered.length === 0) {
+        return `
+          <div class="card empty-state">
+            <h3>No Matching Sites</h3>
+            <p>Try a different filter or create a new project site.</p>
+            <button class="btn-primary" onclick="openSiteModal()">+ Add New Site</button>
+          </div>
+        `;
+      }
+      return `<div class="sites-grid">${filtered.map(site => renderSiteCard(site)).join('')}</div>`;
+    }
+
+    function updateSitesListOnly() {
+      const box = document.getElementById('sitesListContainer');
+      const countEl = document.getElementById('sitesCountTitle');
+      const filtered = getFilteredSites();
+      if (countEl) countEl.textContent = `Project Sites (${filtered.length})`;
+      if (box) box.innerHTML = renderSitesGridMarkup(filtered);
+      else render();
+    }
+
+    function renderSitesView() {
+      const statuses = ['All', 'Active', 'Completed', 'On Hold'];
+      const filtered = getFilteredSites();
 
       return `
         <div class="section-header">
           <div>
-            <h2 class="section-title">Project Sites (${filtered.length})</h2>
+            <h2 class="section-title" id="sitesCountTitle">Project Sites (${filtered.length})</h2>
             <p class="section-subtitle">Manage quotations, variations, client balances, and profit</p>
           </div>
           <button class="btn-primary" onclick="openSiteModal()">+ Add New Site</button>
@@ -2184,7 +2263,7 @@
         <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:18px;">
           <div class="pill-group">
             ${statuses.map(st => `
-              <button class="filter-pill ${state.siteFilterStatus === st ? 'active' : ''}" onclick="state.siteFilterStatus='${st}'; render();">${st}</button>
+              <button class="filter-pill ${state.siteFilterStatus === st ? 'active' : ''}" onclick="state.siteFilterStatus=${escAttrJson(st)}; render();">${escapeHTML(st)}</button>
             `).join('')}
           </div>
           <input
@@ -2193,21 +2272,13 @@
             style="max-width: 280px;"
             placeholder="Search site, client, address..."
             value="${escapeHTML(state.siteSearch)}"
-            oninput="state.siteSearch = this.value; render();"
+            oninput="state.siteSearch = this.value; updateSitesListOnly();"
           />
         </div>
 
-        ${filtered.length === 0 ? `
-          <div class="card empty-state">
-            <h3>No Matching Sites</h3>
-            <p>Try a different filter or create a new project site.</p>
-            <button class="btn-primary" onclick="openSiteModal()">+ Add New Site</button>
-          </div>
-        ` : `
-          <div class="sites-grid">
-            ${filtered.map(site => renderSiteCard(site)).join('')}
-          </div>
-        `}
+        <div id="sitesListContainer">
+          ${renderSitesGridMarkup(filtered)}
+        </div>
       `;
     }
 
@@ -2263,17 +2334,17 @@
               </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button class="btn-secondary" onclick="openSiteModal('${site.id}')">Edit Site</button>
-              <button class="btn-outline-terracotta" onclick="confirmDeleteSite('${site.id}')">Delete</button>
+              <button class="btn-secondary" onclick="openSiteModal(${escAttrJson(site.id)})">Edit Site</button>
+              <button class="btn-outline-terracotta" onclick="confirmDeleteSite(${escAttrJson(site.id)})">Delete</button>
             </div>
           </div>
 
           <!-- Quick Action Bar -->
           <div style="display:flex; gap:9px; flex-wrap:wrap; margin-top:16px; padding-top:16px; border-top:1px solid var(--border-sage);">
-            <button class="btn-terracotta" onclick="openTxModal(null, '${site.id}', 'expense')">+ Add Expense</button>
-            <button class="btn-emerald" onclick="openTxModal(null, '${site.id}', 'payment')">+ Add Client Payment</button>
-            <button class="btn-outline-emerald" onclick="openAdjModal('${site.id}', 'addition')">+ Extra Work</button>
-            <button class="btn-outline-terracotta" onclick="openAdjModal('${site.id}', 'deduction')">− Deduction / Write-Off</button>
+            <button class="btn-terracotta" onclick="openTxModal(null, ${escAttrJson(site.id)}, 'expense')">+ Add Expense</button>
+            <button class="btn-emerald" onclick="openTxModal(null, ${escAttrJson(site.id)}, 'payment')">+ Add Client Payment</button>
+            <button class="btn-outline-emerald" onclick="openAdjModal(${escAttrJson(site.id)}, 'addition')">+ Extra Work</button>
+            <button class="btn-outline-terracotta" onclick="openAdjModal(${escAttrJson(site.id)}, 'deduction')">− Deduction / Write-Off</button>
           </div>
         </div>
 
@@ -2304,7 +2375,7 @@
           <div class="kpi-card accent-gold">
             <div class="kpi-label">Pending from Client</div>
             <div class="kpi-value text-amber">${s.overpaid > 0 ? `Overpaid ${formatINR(s.overpaid)}` : formatINR(s.pending)}</div>
-            <div class="kpi-meta">${s.pending === 0 && s.overpaid === 0 ? 'Fully Settled' : 'Net Billable − Received'}</div>
+            <div class="kpi-meta">${Math.abs(s.netBillable - s.received) < 0.005 ? 'Fully Settled' : 'Net Billable − Received'}</div>
           </div>
           <div class="kpi-card accent-emerald">
             <div class="kpi-label">Actual Profit</div>
@@ -2321,8 +2392,8 @@
               <p class="section-subtitle">Track extra work additions and client deductions / write-offs without overwriting the original quote</p>
             </div>
             <div style="display:flex; gap:8px;">
-              <button class="btn-outline-emerald" onclick="openAdjModal('${site.id}', 'addition')">+ Extra Work</button>
-              <button class="btn-outline-terracotta" onclick="openAdjModal('${site.id}', 'deduction')">− Deduction</button>
+              <button class="btn-outline-emerald" onclick="openAdjModal(${escAttrJson(site.id)}, 'addition')">+ Extra Work</button>
+              <button class="btn-outline-terracotta" onclick="openAdjModal(${escAttrJson(site.id)}, 'deduction')">− Deduction</button>
             </div>
           </div>
 
@@ -2363,7 +2434,7 @@
                           <span class="${isExtra ? 'adj-badge-extra' : 'adj-badge-deduction'}">
                             ${isExtra ? 'Extra Work +' : 'Deduction / Write-Off −'}
                           </span>
-                          <span style="font-size:0.8rem; color:var(--text-secondary);">${formatDate(adj.date)}</span>
+                          <span style="font-size:0.8rem; color:var(--text-secondary);">${escapeHTML(formatDate(adj.date))}</span>
                         </div>
                         <div style="font-size:0.88rem; color:var(--text-primary); margin-top:4px;">${escapeHTML(adj.reason)}</div>
                       </div>
@@ -2372,7 +2443,7 @@
                       <div class="tx-amount ${isExtra ? 'text-emerald' : 'text-terracotta'}">
                         ${isExtra ? '+' : '−'} ${formatINR(adj.amount)}
                       </div>
-                      <button class="icon-btn danger" title="Delete Adjustment" onclick="confirmDeleteAdj('${adj.id}')">
+                      <button class="icon-btn danger" title="Delete Adjustment" onclick="confirmDeleteAdj(${escAttrJson(adj.id)})">
                         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
                       </button>
                     </div>
@@ -2426,11 +2497,12 @@
     /* ------------------------------------------------------------------------
        VIEW 4: DAILY LEDGER
        ------------------------------------------------------------------------ */
-    function renderLedgerView() {
+    function getFilteredLedgerTransactions() {
       const f = state.ledgerFilters;
-      const allCategories = [...EXPENSE_CATEGORIES, ...PAYMENT_CATEGORIES];
-
-      const filtered = state.db.transactions
+      if (f.siteId !== 'ALL' && !getSiteById(f.siteId)) {
+        f.siteId = 'ALL';
+      }
+      return state.db.transactions
         .filter(t => {
           const site = getSiteById(t.siteId);
           const matchSite = f.siteId === 'ALL' || t.siteId === f.siteId;
@@ -2447,53 +2519,14 @@
           return matchSite && matchType && matchCat && matchMode && matchMonth && matchSearch;
         })
         .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+    }
 
+    function renderLedgerResultsMarkup(filtered) {
       const fReceived = filtered.filter(t => t.type === 'payment').reduce((s, t) => s + Number(t.amount || 0), 0);
       const fExpenses = filtered.filter(t => t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
       const fNet = fReceived - fExpenses;
 
       return `
-        <div class="section-header">
-          <div>
-            <h2 class="section-title">Daily Ledger (${filtered.length})</h2>
-            <p class="section-subtitle">Search and filter all daily expenses and client payments</p>
-          </div>
-          <button class="btn-secondary" onclick="resetLedgerFilters()">Reset Filters</button>
-        </div>
-
-        <div class="filter-bar">
-          <input
-            type="text"
-            class="form-input"
-            placeholder="Search note, site, client, category..."
-            value="${escapeHTML(f.search)}"
-            oninput="state.ledgerFilters.search = this.value; render();"
-          />
-          <select class="form-select" onchange="state.ledgerFilters.siteId = this.value; render();">
-            <option value="ALL">All Sites</option>
-            ${state.db.sites.map(s => `<option value="${s.id}" ${f.siteId === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
-          </select>
-          <select class="form-select" onchange="state.ledgerFilters.type = this.value; render();">
-            <option value="ALL" ${f.type === 'ALL' ? 'selected' : ''}>All Types</option>
-            <option value="payment" ${f.type === 'payment' ? 'selected' : ''}>Client Payment</option>
-            <option value="expense" ${f.type === 'expense' ? 'selected' : ''}>Expense</option>
-          </select>
-          <select class="form-select" onchange="state.ledgerFilters.category = this.value; render();">
-            <option value="ALL">All Categories</option>
-            ${allCategories.map(c => `<option value="${c}" ${f.category === c ? 'selected' : ''}>${c}</option>`).join('')}
-          </select>
-          <select class="form-select" onchange="state.ledgerFilters.mode = this.value; render();">
-            <option value="ALL">All Modes</option>
-            ${PAYMENT_MODES.map(m => `<option value="${m}" ${f.mode === m ? 'selected' : ''}>${m}</option>`).join('')}
-          </select>
-          <input
-            type="month"
-            class="form-input"
-            value="${escapeHTML(f.month)}"
-            onchange="state.ledgerFilters.month = this.value; render();"
-          />
-        </div>
-
         <div class="filtered-summary">
           <div class="filtered-summary-item">
             <span>Total Received</span>
@@ -2524,6 +2557,69 @@
       `;
     }
 
+    function updateLedgerResultsOnly() {
+      const box = document.getElementById('ledgerResultsContainer');
+      const countEl = document.getElementById('ledgerCountTitle');
+      const filtered = getFilteredLedgerTransactions();
+      if (countEl) countEl.textContent = `Daily Ledger (${filtered.length})`;
+      if (box) box.innerHTML = renderLedgerResultsMarkup(filtered);
+      else render();
+    }
+
+    function renderLedgerView() {
+      const f = state.ledgerFilters;
+      const allCategories = [...EXPENSE_CATEGORIES, ...PAYMENT_CATEGORIES];
+      const filtered = getFilteredLedgerTransactions();
+
+      return `
+        <div class="section-header">
+          <div>
+            <h2 class="section-title" id="ledgerCountTitle">Daily Ledger (${filtered.length})</h2>
+            <p class="section-subtitle">Search and filter all daily expenses and client payments</p>
+          </div>
+          <button class="btn-secondary" onclick="resetLedgerFilters()">Reset Filters</button>
+        </div>
+
+        <div class="filter-bar">
+          <input
+            type="text"
+            class="form-input"
+            placeholder="Search note, site, client, category..."
+            value="${escapeHTML(f.search)}"
+            oninput="state.ledgerFilters.search = this.value; updateLedgerResultsOnly();"
+          />
+          <select class="form-select" onchange="state.ledgerFilters.siteId = this.value; render();">
+            <option value="ALL">All Sites</option>
+            ${state.db.sites.map(s => `<option value="${escapeHTML(s.id)}" ${f.siteId === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
+          </select>
+          <select class="form-select" onchange="state.ledgerFilters.type = this.value; render();">
+            <option value="ALL" ${f.type === 'ALL' ? 'selected' : ''}>All Types</option>
+            <option value="payment" ${f.type === 'payment' ? 'selected' : ''}>Client Payment</option>
+            <option value="expense" ${f.type === 'expense' ? 'selected' : ''}>Expense</option>
+          </select>
+          <select class="form-select" onchange="state.ledgerFilters.category = this.value; render();">
+            <option value="ALL">All Categories</option>
+            ${allCategories.map(c => `<option value="${escapeHTML(c)}" ${f.category === c ? 'selected' : ''}>${escapeHTML(c)}</option>`).join('')}
+          </select>
+          <select class="form-select" onchange="state.ledgerFilters.mode = this.value; render();">
+            <option value="ALL">All Modes</option>
+            ${PAYMENT_MODES.map(m => `<option value="${escapeHTML(m)}" ${f.mode === m ? 'selected' : ''}>${escapeHTML(m)}</option>`).join('')}
+          </select>
+          <input
+            type="month"
+            class="form-input"
+            placeholder="YYYY-MM"
+            value="${escapeHTML(f.month)}"
+            onchange="state.ledgerFilters.month = this.value; render();"
+          />
+        </div>
+
+        <div id="ledgerResultsContainer">
+          ${renderLedgerResultsMarkup(filtered)}
+        </div>
+      `;
+    }
+
     function resetLedgerFilters() {
       state.ledgerFilters = { siteId: 'ALL', type: 'ALL', category: 'ALL', mode: 'ALL', month: '', search: '' };
       render();
@@ -2541,7 +2637,7 @@
 
       const siteSelect = document.getElementById('txSiteId');
       siteSelect.innerHTML = state.db.sites
-        .map(s => `<option value="${s.id}">${escapeHTML(s.name)} (${escapeHTML(s.clientName)})</option>`)
+        .map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)} (${escapeHTML(s.clientName)})</option>`)
         .join('');
 
       if (txId) {
@@ -2550,11 +2646,24 @@
         document.getElementById('txModalTitle').textContent = 'Edit Entry';
         document.getElementById('txId').value = tx.id;
         setTxType(tx.type);
+        if (tx.siteId && !Array.from(siteSelect.options).some(o => o.value === tx.siteId)) {
+          const opt = document.createElement('option');
+          opt.value = tx.siteId;
+          opt.textContent = 'Unknown / Deleted Site';
+          siteSelect.appendChild(opt);
+        }
         siteSelect.value = tx.siteId;
         document.getElementById('txAmount').value = tx.amount;
         document.getElementById('txDate').value = tx.date;
-        document.getElementById('txCategory').value = tx.category;
-        setTxMode(tx.paymentMode);
+        const catSelect = document.getElementById('txCategory');
+        if (tx.category && !Array.from(catSelect.options).some(o => o.value === tx.category)) {
+          const opt = document.createElement('option');
+          opt.value = tx.category;
+          opt.textContent = tx.category;
+          catSelect.appendChild(opt);
+        }
+        catSelect.value = tx.category;
+        setTxMode(PAYMENT_MODES.includes(tx.paymentMode) ? tx.paymentMode : 'Cash');
         document.getElementById('txNote').value = tx.note || '';
       } else {
         document.getElementById('txModalTitle').textContent = 'Add Daily Entry';
@@ -2597,14 +2706,21 @@
     function saveTransaction(e) {
       e.preventDefault();
       const id = document.getElementById('txId').value;
+      const amount = parseFloat(document.getElementById('txAmount').value);
+      const siteId = document.getElementById('txSiteId').value;
+      const date = document.getElementById('txDate').value;
+      if (!siteId) { showToast('Select a project site.'); return; }
+      if (!Number.isFinite(amount) || amount <= 0) { showToast('Enter a valid amount.'); return; }
+      if (!date) { showToast('Select a date.'); return; }
+
       const existing = id ? state.db.transactions.find(t => t.id === id) : null;
       const payload = {
         id: id || generateId('tx'),
-        siteId: document.getElementById('txSiteId').value,
-        date: document.getElementById('txDate').value,
+        siteId: siteId,
+        date: date,
         type: state.txModalState.type,
         category: document.getElementById('txCategory').value,
-        amount: parseFloat(document.getElementById('txAmount').value) || 0,
+        amount: amount,
         paymentMode: state.txModalState.mode,
         note: document.getElementById('txNote').value.trim(),
         createdAt: existing ? existing.createdAt : todayISO()
@@ -2612,7 +2728,13 @@
 
       if (id) {
         const idx = state.db.transactions.findIndex(t => t.id === id);
-        if (idx !== -1) state.db.transactions[idx] = payload;
+        if (idx === -1) {
+          showToast('Entry no longer exists.');
+          closeModal('txModal');
+          render();
+          return;
+        }
+        state.db.transactions[idx] = payload;
         showToast('Transaction updated.');
       } else {
         state.db.transactions.unshift(payload);
@@ -2664,13 +2786,20 @@
 
     function saveAdjustment(e) {
       e.preventDefault();
+      const amount = parseFloat(document.getElementById('adjAmount').value);
+      const reason = document.getElementById('adjReason').value.trim();
+      const date = document.getElementById('adjDate').value;
+      if (!Number.isFinite(amount) || amount <= 0) { showToast('Enter a valid amount.'); return; }
+      if (!date) { showToast('Select a date.'); return; }
+      if (!reason) { showToast('Enter a reason or scope detail.'); return; }
+
       const payload = {
         id: generateId('adj'),
         siteId: document.getElementById('adjSiteId').value,
-        date: document.getElementById('adjDate').value,
+        date: date,
         type: state.adjModalState.type,
-        amount: parseFloat(document.getElementById('adjAmount').value) || 0,
-        reason: document.getElementById('adjReason').value.trim(),
+        amount: amount,
+        reason: reason,
         createdAt: todayISO()
       };
 
@@ -2723,22 +2852,33 @@
     function saveSite(e) {
       e.preventDefault();
       const id = document.getElementById('siteId').value;
+      const name = document.getElementById('siteName').value.trim();
+      const clientName = document.getElementById('siteClient').value.trim();
+      const address = document.getElementById('siteAddress').value.trim();
+      const quotation = parseFloat(document.getElementById('siteQuote').value);
+      if (!name || !clientName || !address) { showToast('Fill site name, client, and address.'); return; }
+      if (!Number.isFinite(quotation) || quotation < 0) { showToast('Enter a valid quotation amount.'); return; }
+
       const payload = {
         id: id || generateId('site'),
-        name: document.getElementById('siteName').value.trim(),
-        clientName: document.getElementById('siteClient').value.trim(),
-        address: document.getElementById('siteAddress').value.trim(),
-        quotation: parseFloat(document.getElementById('siteQuote').value) || 0,
+        name: name,
+        clientName: clientName,
+        address: address,
+        quotation: quotation,
         status: document.getElementById('siteStatus').value,
         createdAt: todayISO()
       };
 
       if (id) {
         const idx = state.db.sites.findIndex(s => s.id === id);
-        if (idx !== -1) {
-          payload.createdAt = state.db.sites[idx].createdAt;
-          state.db.sites[idx] = payload;
+        if (idx === -1) {
+          showToast('Site no longer exists.');
+          closeModal('siteModal');
+          render();
+          return;
         }
+        payload.createdAt = state.db.sites[idx].createdAt;
+        state.db.sites[idx] = payload;
         showToast('Site updated.');
       } else {
         state.db.sites.unshift(payload);
@@ -2760,6 +2900,8 @@
           state.db.sites = state.db.sites.filter(s => s.id !== siteId);
           state.db.transactions = state.db.transactions.filter(t => t.siteId !== siteId);
           state.db.adjustments = state.db.adjustments.filter(a => a.siteId !== siteId);
+          if (state.ledgerFilters.siteId === siteId) state.ledgerFilters.siteId = 'ALL';
+          if (state.selectedSiteId === siteId) state.selectedSiteId = null;
           saveDB();
           showToast('Site deleted.');
           navigate('sites');
@@ -2776,6 +2918,9 @@
 
     function closeModal(id) {
       document.getElementById(id).classList.remove('open');
+      if (_pendingRender && !isLedgerBusyEditing()) {
+        render();
+      }
     }
 
     function openConfirm(title, message, onOk) {
@@ -2836,6 +2981,10 @@
         .replace(/'/g, '&#39;');
     }
 
+    function escAttrJson(str) {
+      return escapeHTML(JSON.stringify(String(str === null || str === undefined ? '' : str)));
+    }
+
     function showToast(message) {
       const container = document.getElementById('toastContainer');
       if (!container) return;
@@ -2858,6 +3007,7 @@
     let _swReg = null;
     let _updateChecking = false;
     let _updatePendingReload = false;
+    let _pendingFreshHtml = null;
 
     function isAppStandalone() {
       return Boolean(window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) || Boolean(window.navigator.standalone);
@@ -2900,12 +3050,19 @@
     }
 
     async function tryPerformAppReload(freshHtml) {
-      if (!_updatePendingReload || isLedgerBusyEditing()) return;
+      if (!_updatePendingReload) return;
+      if (freshHtml) _pendingFreshHtml = freshHtml;
+      if (isLedgerBusyEditing() || state.pendingSync || _pushInFlight) return;
       _updatePendingReload = false;
+      const htmlToCache = _pendingFreshHtml;
+      _pendingFreshHtml = null;
       try {
-        if ('caches' in window && freshHtml) {
+        if ('caches' in window && htmlToCache) {
           const keys = await caches.keys();
-          await Promise.all(keys.map(k => caches.open(k).then(c => c.put('./index.html', new Response(freshHtml, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })))));
+          await Promise.all(keys.map(k => caches.open(k).then(c => Promise.all([
+            c.put('./index.html', new Response(htmlToCache, { headers: { 'Content-Type': 'text/html; charset=utf-8' } })),
+            c.put('./', new Response(htmlToCache, { headers: { 'Content-Type': 'text/html; charset=utf-8' } }))
+          ]))));
         }
       } catch (e) {}
       showToast('New update found, refreshing...');
@@ -2913,18 +3070,19 @@
     }
 
     async function checkForAppUpdate() {
-      if (_updateChecking || !location.protocol.startsWith('http')) return;
+      if (_updateChecking || !location.protocol.startsWith('http') || !navigator.onLine) return;
       _updateChecking = true;
       try {
         if (_swReg) {
           _swReg.update().catch(() => {});
         }
-        const res = await fetch('./index.html?_v=' + Date.now(), { cache: 'no-store' });
+        const res = await fetchWithTimeout('./index.html?_v=' + Date.now(), { cache: 'no-store' }, 12000);
         if (!res.ok) return;
         const html = await res.text();
         const m = html.match(/<meta\s+name=["']app-build["']\s+content=["']([^"']+)["']/i);
         const remoteBuild = m ? m[1] : '';
         if (remoteBuild && remoteBuild !== APP_BUILD) {
+          _pendingFreshHtml = html;
           _updatePendingReload = true;
           tryPerformAppReload(html);
         }
@@ -2961,13 +3119,21 @@
 
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
-        fetchFromSheets(true);
+        if (state.pendingSync && navigator.onLine) {
+          pushToSheets();
+        } else {
+          fetchFromSheets(true);
+        }
         checkForAppUpdate();
       }
     });
 
     window.addEventListener('focus', () => {
-      fetchFromSheets(true);
+      if (state.pendingSync && navigator.onLine) {
+        pushToSheets();
+      } else {
+        fetchFromSheets(true);
+      }
     });
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -2975,7 +3141,7 @@
         const _hadController = Boolean(navigator.serviceWorker.controller);
         let _reloadedForSw = false;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-          if (!_hadController || _reloadedForSw || isLedgerBusyEditing()) return;
+          if (!_hadController || _reloadedForSw || isLedgerBusyEditing() || state.pendingSync || _pushInFlight) return;
           _reloadedForSw = true;
           window.location.reload();
         });
@@ -2988,11 +3154,19 @@
       loadDB();
       setOfflineIndicator(!navigator.onLine);
       render();
-      fetchFromSheets(false);
+      if (state.pendingSync && navigator.onLine) {
+        pushToSheets().then(() => { if (!state.pendingSync) fetchFromSheets(false); });
+      } else {
+        fetchFromSheets(false);
+      }
       setTimeout(checkForAppUpdate, 2500);
       setInterval(() => {
         if (document.visibilityState === 'visible') {
-          fetchFromSheets(true);
+          if (state.pendingSync && navigator.onLine) {
+            pushToSheets();
+          } else {
+            fetchFromSheets(true);
+          }
         }
         if (_updatePendingReload) {
           tryPerformAppReload(null);
