@@ -2972,9 +2972,10 @@
 
     window.addEventListener('DOMContentLoaded', () => {
       if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        const _hadController = Boolean(navigator.serviceWorker.controller);
         let _reloadedForSw = false;
         navigator.serviceWorker.addEventListener('controllerchange', () => {
-          if (_reloadedForSw || isLedgerBusyEditing()) return;
+          if (!_hadController || _reloadedForSw || isLedgerBusyEditing()) return;
           _reloadedForSw = true;
           window.location.reload();
         });
