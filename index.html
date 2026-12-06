@@ -2853,7 +2853,7 @@
     /* ========================================================================
        PWA INSTALL, AUTO-UPDATE & ONLINE/OFFLINE LIVE SYNC
        ======================================================================== */
-    const APP_BUILD = '2026-12-05-01';
+    const APP_BUILD = (document.querySelector('meta[name="app-build"]') || {}).content || '';
     let _deferredInstallPrompt = null;
     let _swReg = null;
     let _updateChecking = false;
