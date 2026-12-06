@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-07-01" />
+  <meta name="app-build" content="2026-12-07-02" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1397,6 +1397,9 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         <span>Install App</span>
       </button>
+      <button type="button" class="install-pill-btn" onclick="openBackupModal()" title="3-Version DB Backups">
+        <span>🛡️ Backups</span>
+      </button>
       <button class="btn-gold desktop-add-btn" onclick="openTxModal()">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         Add Entry
@@ -1596,7 +1599,7 @@
   <!-- ========================================================================
        MODAL: CUSTOM CONFIRMATION DIALOG
        ======================================================================== -->
-  <div id="confirmModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('confirmModal')">
+  <div id="confirmModal" class="modal-backdrop" style="z-index: 120;" onclick="if(event.target===this) closeModal('confirmModal')">
     <div class="modal-box" style="max-width: 400px;">
       <div class="modal-header">
         <h2 id="confirmTitle">Confirm Action</h2>
@@ -1632,12 +1635,35 @@
     </div>
   </div>
 
+  <!-- MODAL: 2-STAGE DB BACKUPS (NEW/EDIT, OLD, OLD OLD) -->
+  <div id="backupModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('backupModal')">
+    <div class="modal-box" style="max-width: 460px;">
+      <div class="modal-header">
+        <h2>🛡️ 2-Stage DB Backups (3 Versions)</h2>
+        <button class="icon-btn" onclick="closeModal('backupModal')" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+          <p id="slBackupHint" style="font-size:0.8rem; color:var(--text-secondary);">Auto-saves previous snapshots before every edit</p>
+          <button type="button" class="btn-secondary" style="padding:6px 10px; font-size:0.76rem; white-space:nowrap;" onclick="copySiteLedgerAppsScript()">📋 Code.gs</button>
+        </div>
+        <div id="slBackupList" style="display:flex; flex-direction:column; gap:8px;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('backupModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     /* ========================================================================
        CONSTANTS & APPLICATION STATE
        ======================================================================== */
     const STORAGE_KEY = 'vish_contractors_data_v2';
     const PENDING_SYNC_KEY = 'vish_contractors_pending_v2';
+    const BACKUP_RING_KEY = 'vish_ledger_backups_v1';
     const SHEETS_API_URL = 'https://script.google.com/macros/s/AKfycbyaJ8GYSz9qPIpR4G_f0-h5ig6JfO4DdghQFkpuzGkgzaRd6pfd_fZbOvCUw8Y15Gx0/exec';
 
     const EXPENSE_CATEGORIES = [
@@ -1702,6 +1728,181 @@
       } catch (_) {}
     }
 
+    let _slServerBackups = null;
+
+    function readBackupRing() {
+      try {
+        const raw = localStorage.getItem(BACKUP_RING_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && typeof parsed === 'object') return parsed;
+        }
+      } catch (_) {}
+      return { newEdit: null, old: null, oldOld: null };
+    }
+
+    function writeBackupRing(ring) {
+      try {
+        localStorage.setItem(BACKUP_RING_KEY, JSON.stringify(ring));
+      } catch (_) {}
+    }
+
+    function makeBackupEntry(label, jsonStr, dbObj) {
+      return {
+        label: label,
+        savedAt: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+        sitesCount: Array.isArray(dbObj && dbObj.sites) ? dbObj.sites.length : 0,
+        txCount: Array.isArray(dbObj && dbObj.transactions) ? dbObj.transactions.length : 0,
+        json: jsonStr
+      };
+    }
+
+    function recordTwoStageBackup(nextDbObj) {
+      try {
+        const nextJson = JSON.stringify(nextDbObj);
+        const ring = readBackupRing();
+        if (ring.newEdit && ring.newEdit.json === nextJson) return;
+        if (ring.newEdit) {
+          if (ring.old) {
+            ring.oldOld = Object.assign({}, ring.old, { label: 'Old Old' });
+          }
+          ring.old = Object.assign({}, ring.newEdit, { label: 'Old' });
+        }
+        ring.newEdit = makeBackupEntry('New / Edit', nextJson, nextDbObj);
+        writeBackupRing(ring);
+      } catch (_) {}
+    }
+
+    function openBackupModal() {
+      renderBackupModalList();
+      fetchServerBackupMeta();
+      openModal('backupModal');
+    }
+
+    function renderBackupModalList() {
+      const wrap = document.getElementById('slBackupList');
+      const hint = document.getElementById('slBackupHint');
+      if (!wrap) return;
+      const ring = readBackupRing();
+      const srv = _slServerBackups;
+      if (hint) {
+        hint.textContent = srv
+          ? 'Google Sheet tabs active: Backup_New, Backup_Old, Backup_Old_Old'
+          : 'Local 3-stage ring active (paste Code.gs for Sheet tabs too)';
+      }
+
+      const defs = [
+        { key: 'newEdit', title: '1. New / Edit (Current)', bg: 'var(--emerald-tint)', border: 'var(--emerald-border)', canRestore: false },
+        { key: 'old', title: '2. Old (Previous Save)', bg: 'var(--gold-tint)', border: 'var(--gold-border)', canRestore: true },
+        { key: 'oldOld', title: '3. Old Old (2 Saves Ago)', bg: 'var(--bg-subtle)', border: 'var(--border-sage)', canRestore: true }
+      ];
+
+      wrap.innerHTML = defs.map(d => {
+        const srvSlot = srv && srv[d.key];
+        const locSlot = ring[d.key];
+        const exists = Boolean((srvSlot && srvSlot.exists) || (locSlot && locSlot.json));
+        const subText = (srvSlot && srvSlot.exists)
+          ? srvSlot.summary
+          : (locSlot ? `${locSlot.savedAt} • ${locSlot.sitesCount} sites • ${locSlot.txCount} entries` : 'No previous snapshot recorded yet');
+        return `
+          <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:10px; background:${d.bg}; border:1px solid ${d.border};">
+            <div style="min-width:0;">
+              <div style="font-size:0.84rem; font-weight:700; color:var(--text-primary);">${d.title}</div>
+              <div style="font-size:0.75rem; color:var(--text-secondary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(subText)}</div>
+            </div>
+            ${d.canRestore && exists
+              ? `<button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.76rem; flex-shrink:0;" onclick="restoreBackupVersion(${escAttrJson(d.key)})">Restore</button>`
+              : `<span style="font-size:0.7rem; font-weight:700; text-transform:uppercase; color:var(--text-muted); flex-shrink:0;">${exists ? 'Saved' : 'Empty'}</span>`
+            }
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function fetchServerBackupMeta() {
+      if (!navigator.onLine) return;
+      try {
+        const sep = SHEETS_API_URL.includes('?') ? '&' : '?';
+        const res = await fetchWithTimeout(SHEETS_API_URL + sep + 'action=backups&_t=' + Date.now(), { cache: 'no-store' }, 12000);
+        const txt = await res.text();
+        if (txt && !txt.trim().startsWith('<')) {
+          const data = JSON.parse(txt);
+          if (data && data.status === 'ok' && data.backups) {
+            _slServerBackups = data.backups;
+            renderBackupModalList();
+          }
+        }
+      } catch (_) {}
+    }
+
+    function restoreBackupVersion(slot) {
+      const label = slot === 'oldOld' ? 'Old Old' : 'Old';
+      openConfirm(
+        `Restore "${label}" Backup?`,
+        `Your current New / Edit ledger will rotate into Old before restoring "${label}".`,
+        async () => {
+          if (_slServerBackups && _slServerBackups[slot] && _slServerBackups[slot].exists) {
+            try {
+              const res = await fetchWithTimeout(SHEETS_API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify({ action: 'restore', slot: slot })
+              }, 15000);
+              const data = JSON.parse(await res.text());
+              if (data && data.status === 'ok') {
+                const nextDb = normalizeDB({
+                  sites: data.sites || [],
+                  transactions: data.transactions || [],
+                  adjustments: data.adjustments || []
+                });
+                state.db = nextDb;
+                _lastDbSnap = JSON.stringify(nextDb);
+                recordTwoStageBackup(nextDb);
+                setPendingSyncFlag(false);
+                saveLocalCache();
+                render();
+                fetchServerBackupMeta();
+                renderBackupModalList();
+                showToast(`Restored "${label}" from Google Sheet.`);
+                return;
+              }
+              throw new Error((data && data.message) || 'Restore failed');
+            } catch (err) {
+              showToast('Sheet restore failed — check connection.');
+              return;
+            }
+          }
+
+          const ring = readBackupRing();
+          const chosen = ring[slot];
+          if (!chosen || !chosen.json) {
+            showToast(`No snapshot found for ${label}.`);
+            return;
+          }
+          state.db = normalizeDB(JSON.parse(chosen.json));
+          state.ledgerFilters.siteId = 'ALL';
+          saveDB();
+          render();
+          renderBackupModalList();
+          showToast(`Restored "${label}" backup.`);
+        }
+      );
+    }
+
+    async function copySiteLedgerAppsScript() {
+      try {
+        const res = await fetch('./Code.gs?_v=' + Date.now(), { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const code = await res.text();
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(code);
+          showToast('Code.gs copied! Paste in Extensions → Apps Script.');
+          return;
+        }
+      } catch (_) {}
+      showToast('Open Code.gs from the repo to paste into Apps Script.');
+    }
+
     function fetchWithTimeout(url, options, timeoutMs) {
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 15000) : null;
@@ -1759,6 +1960,11 @@
         if (raw) {
           state.db = normalizeDB(JSON.parse(raw));
           _lastDbSnap = JSON.stringify(state.db);
+          const ring = readBackupRing();
+          if (!ring.newEdit) {
+            ring.newEdit = makeBackupEntry('New / Edit', _lastDbSnap, state.db);
+            writeBackupRing(ring);
+          }
         } else {
           state.db = { sites: [], adjustments: [], transactions: [] };
         }
@@ -1779,6 +1985,7 @@
     function saveDB() {
       _localMutationSeq++;
       _lastDbSnap = JSON.stringify(state.db);
+      recordTwoStageBackup(state.db);
       setPendingSyncFlag(true);
       saveLocalCache();
       pushToSheets();
@@ -1815,6 +2022,7 @@
           if (nextSnap !== _lastDbSnap) {
             state.db = nextDb;
             _lastDbSnap = nextSnap;
+            recordTwoStageBackup(nextDb);
             saveLocalCache();
             if (isLedgerBusyEditing()) {
               _pendingRender = true;

@@ -1,0 +1,325 @@
+/**
+ * Vish Contractors — Site Ledger Google Sheets API (Code.gs)
+ *
+ * Tabs auto-created: Sites, Transactions, Adjustments, Backup_New, Backup_Old, Backup_Old_Old
+ * Features:
+ * 1. Plain-text '@' formatting on non-numeric columns + Spreadsheet timezone date safety
+ * 2. LockService in both doGet and doPost + CacheService speed boost
+ * 3. 2-Stage Rotating DB Backup System (3 versions):
+ *    - Backup_New     -> Current ("New / Edit")
+ *    - Backup_Old     -> Previous version before latest edit ("Old")
+ *    - Backup_Old_Old -> Version before Old ("Old Old")
+ *    Rotation runs automatically BEFORE modifying Sites/Transactions/Adjustments.
+ *
+ * Setup: Extensions -> Apps Script -> Paste this -> Save -> Deploy -> Manage deployments -> Edit -> New version -> Deploy
+ */
+
+var SCHEMA = {
+  Sites: ['id', 'name', 'clientName', 'address', 'quotation', 'status', 'createdAt'],
+  Transactions: ['id', 'siteId', 'date', 'type', 'category', 'paymentMode', 'amount', 'note', 'createdAt'],
+  Adjustments: ['id', 'siteId', 'date', 'type', 'amount', 'reason', 'createdAt']
+};
+
+var NUMERIC_FIELDS = { quotation: true, amount: true };
+var CHUNK_SIZE = 45000;
+var CACHE_KEY_PREFIX = 'sl_state_v2_';
+var CACHE_TTL_SEC = 21600;
+var CACHE_CHUNK_CHARS = 30000;
+
+function getOrInitSheet_(ss, name, headers) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) {
+    sheet = ss.insertSheet(name);
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+    sheet.getRange(1, 1, 1, headers.length)
+      .setBackground('#0f3d2e')
+      .setFontColor('#ffffff')
+      .setFontWeight('bold');
+  } else if (sheet.getLastRow() === 0) {
+    sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
+    sheet.setFrozenRows(1);
+  }
+  return sheet;
+}
+
+function readSheet_(ss, name, headers) {
+  var sheet = getOrInitSheet_(ss, name, headers);
+  var lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return [];
+
+  var tz = ss.getSpreadsheetTimeZone() || Session.getScriptTimeZone();
+  var rows = sheet.getRange(2, 1, lastRow - 1, headers.length).getValues();
+
+  return rows
+    .filter(function(row) {
+      return row.some(function(cell) { return cell !== '' && cell !== null; });
+    })
+    .map(function(row) {
+      var obj = {};
+      headers.forEach(function(key, i) {
+        var val = row[i];
+        if (val instanceof Date) {
+          val = Utilities.formatDate(val, tz, 'yyyy-MM-dd');
+        } else if (NUMERIC_FIELDS[key]) {
+          val = Number(val) || 0;
+        } else {
+          val = (val === null || val === undefined) ? '' : String(val);
+        }
+        obj[key] = val;
+      });
+      return obj;
+    });
+}
+
+function writeSheet_(ss, name, headers, items) {
+  var sheet = getOrInitSheet_(ss, name, headers);
+  var lastRow = sheet.getLastRow();
+  if (lastRow > 1) {
+    sheet.getRange(2, 1, lastRow - 1, headers.length).clearContent();
+  }
+  if (!Array.isArray(items) || items.length === 0) return;
+
+  var rows = items.map(function(item) {
+    return headers.map(function(key) {
+      var val = item[key];
+      if (val === null || val === undefined) return '';
+      if (NUMERIC_FIELDS[key]) return Number(val) || 0;
+      return String(val);
+    });
+  });
+
+  var range = sheet.getRange(2, 1, rows.length, headers.length);
+  headers.forEach(function(key, idx) {
+    if (!NUMERIC_FIELDS[key]) {
+      sheet.getRange(2, idx + 1, rows.length, 1).setNumberFormat('@');
+    }
+  });
+  range.setValues(rows);
+}
+
+function jsonResponse_(payload) {
+  return ContentService
+    .createTextOutput(JSON.stringify(payload))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function readTabJson_(ss, name) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet || sheet.getLastRow() === 0) return '';
+  var vals = sheet.getRange(1, 1, sheet.getLastRow(), 1).getValues();
+  return vals.map(function(r) { return r[0] || ''; }).join('');
+}
+
+function readTabSummary_(ss, name) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet || sheet.getLastRow() === 0) return '';
+  return String(sheet.getRange(1, 2).getValue() || '');
+}
+
+function writeTabJson_(ss, name, jsonStr, summary) {
+  var sheet = ss.getSheetByName(name);
+  if (!sheet) sheet = ss.insertSheet(name);
+  sheet.clearContents();
+  var chunks = [];
+  for (var i = 0; i < jsonStr.length; i += CHUNK_SIZE) {
+    chunks.push([jsonStr.slice(i, i + CHUNK_SIZE)]);
+  }
+  if (chunks.length > 0) {
+    sheet.getRange(1, 1, chunks.length, 1).setValues(chunks);
+  }
+  if (summary) {
+    sheet.getRange(1, 2).setValue(summary);
+  }
+}
+
+function buildSummary_(tag, dbObj) {
+  var sites = Array.isArray(dbObj && dbObj.sites) ? dbObj.sites.length : 0;
+  var txs = Array.isArray(dbObj && dbObj.transactions) ? dbObj.transactions.length : 0;
+  var ts = Utilities.formatDate(new Date(), 'Asia/Kolkata', 'yyyy-MM-dd HH:mm:ss') + ' IST';
+  return tag + ' | ' + ts + ' | ' + sites + ' sites • ' + txs + ' entries';
+}
+
+function readBackupMeta_(ss, name, label) {
+  var raw = readTabJson_(ss, name);
+  if (!raw) return { exists: false, label: label, summary: 'Empty', sitesCount: 0, txCount: 0 };
+  var summary = readTabSummary_(ss, name);
+  try {
+    var parsed = JSON.parse(raw);
+    return {
+      exists: true,
+      label: label,
+      summary: summary || 'Saved',
+      sitesCount: Array.isArray(parsed.sites) ? parsed.sites.length : 0,
+      txCount: Array.isArray(parsed.transactions) ? parsed.transactions.length : 0
+    };
+  } catch (_) {
+    return { exists: true, label: label, summary: summary || 'Corrupt JSON', sitesCount: 0, txCount: 0 };
+  }
+}
+
+function clearCache_() {
+  try {
+    var cache = CacheService.getScriptCache();
+    var count = Number(cache.get(CACHE_KEY_PREFIX + 'count') || 0);
+    var keys = [CACHE_KEY_PREFIX + 'count'];
+    for (var i = 0; i < Math.max(count, 8); i++) keys.push(CACHE_KEY_PREFIX + i);
+    cache.removeAll(keys);
+  } catch (_) {}
+}
+
+function readCache_() {
+  try {
+    var cache = CacheService.getScriptCache();
+    var count = Number(cache.get(CACHE_KEY_PREFIX + 'count') || 0);
+    if (!count || count < 1) return '';
+    var keys = [];
+    for (var i = 0; i < count; i++) keys.push(CACHE_KEY_PREFIX + i);
+    var map = cache.getAll(keys);
+    var out = '';
+    for (var j = 0; j < count; j++) {
+      if (!map[keys[j]]) return '';
+      out += map[keys[j]];
+    }
+    return out;
+  } catch (_) {
+    return '';
+  }
+}
+
+function writeCache_(jsonStr) {
+  clearCache_();
+  try {
+    var cache = CacheService.getScriptCache();
+    var count = Math.ceil(jsonStr.length / CACHE_CHUNK_CHARS);
+    var entries = {};
+    entries[CACHE_KEY_PREFIX + 'count'] = String(count);
+    for (var i = 0; i < count; i++) {
+      entries[CACHE_KEY_PREFIX + i] = jsonStr.slice(i * CACHE_CHUNK_CHARS, (i + 1) * CACHE_CHUNK_CHARS);
+    }
+    cache.putAll(entries, CACHE_TTL_SEC);
+  } catch (_) {
+    clearCache_();
+  }
+}
+
+function commitWithBackups_(ss, dbObj) {
+  var newJson = JSON.stringify(dbObj);
+  var currentRaw = readTabJson_(ss, 'Backup_New');
+  var currentSummary = readTabSummary_(ss, 'Backup_New');
+
+  // Rotate stage backups BEFORE modifying tables/Backup_New, only if changed
+  if (currentRaw && currentRaw !== newJson) {
+    var oldRaw = readTabJson_(ss, 'Backup_Old');
+    var oldSummary = readTabSummary_(ss, 'Backup_Old');
+    if (oldRaw) {
+      writeTabJson_(ss, 'Backup_Old_Old', oldRaw, oldSummary || buildSummary_('Old Old', JSON.parse(oldRaw)));
+    }
+    writeTabJson_(ss, 'Backup_Old', currentRaw, currentSummary || buildSummary_('Old', JSON.parse(currentRaw)));
+  } else if (!currentRaw) {
+    var existingLive = {
+      sites: readSheet_(ss, 'Sites', SCHEMA.Sites),
+      transactions: readSheet_(ss, 'Transactions', SCHEMA.Transactions),
+      adjustments: readSheet_(ss, 'Adjustments', SCHEMA.Adjustments)
+    };
+    var existingLiveJson = JSON.stringify(existingLive);
+    if (existingLiveJson !== newJson && (existingLive.sites.length > 0 || existingLive.transactions.length > 0)) {
+      writeTabJson_(ss, 'Backup_Old', existingLiveJson, buildSummary_('Old', existingLive));
+    }
+  }
+
+  writeTabJson_(ss, 'Backup_New', newJson, buildSummary_('New / Edit', dbObj));
+  writeSheet_(ss, 'Sites', SCHEMA.Sites, dbObj.sites);
+  writeSheet_(ss, 'Transactions', SCHEMA.Transactions, dbObj.transactions);
+  writeSheet_(ss, 'Adjustments', SCHEMA.Adjustments, dbObj.adjustments);
+  writeCache_(JSON.stringify({
+    status: 'ok',
+    sites: dbObj.sites,
+    transactions: dbObj.transactions,
+    adjustments: dbObj.adjustments
+  }));
+}
+
+function doGet(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    var action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action) : '';
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    if (action === 'backups') {
+      return jsonResponse_({
+        status: 'ok',
+        backups: {
+          newEdit: readBackupMeta_(ss, 'Backup_New', 'New / Edit'),
+          old: readBackupMeta_(ss, 'Backup_Old', 'Old'),
+          oldOld: readBackupMeta_(ss, 'Backup_Old_Old', 'Old Old')
+        }
+      });
+    }
+
+    var cached = readCache_();
+    if (cached) {
+      return ContentService.createTextOutput(cached).setMimeType(ContentService.MimeType.JSON);
+    }
+
+    var payload = {
+      status: 'ok',
+      sites: readSheet_(ss, 'Sites', SCHEMA.Sites),
+      transactions: readSheet_(ss, 'Transactions', SCHEMA.Transactions),
+      adjustments: readSheet_(ss, 'Adjustments', SCHEMA.Adjustments)
+    };
+    writeCache_(JSON.stringify(payload));
+    return jsonResponse_(payload);
+  } catch (err) {
+    return jsonResponse_({ status: 'error', message: err.message });
+  } finally {
+    try { lock.releaseLock(); } catch (_) {}
+  }
+}
+
+function doPost(e) {
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
+    if (!e || !e.postData || !e.postData.contents) {
+      return jsonResponse_({ status: 'error', message: 'Empty POST body' });
+    }
+    var body = JSON.parse(e.postData.contents);
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+
+    if (body && body.action === 'restore') {
+      var targetTab = body.slot === 'oldOld' ? 'Backup_Old_Old' : 'Backup_Old';
+      var rawRestore = readTabJson_(ss, targetTab);
+      if (!rawRestore) {
+        return jsonResponse_({ status: 'error', message: 'Backup tab empty: ' + targetTab });
+      }
+      var restored = JSON.parse(rawRestore);
+      var cleanDb = {
+        sites: Array.isArray(restored.sites) ? restored.sites : [],
+        transactions: Array.isArray(restored.transactions) ? restored.transactions : [],
+        adjustments: Array.isArray(restored.adjustments) ? restored.adjustments : []
+      };
+      commitWithBackups_(ss, cleanDb);
+      return jsonResponse_({
+        status: 'ok',
+        restored: body.slot,
+        sites: cleanDb.sites,
+        transactions: cleanDb.transactions,
+        adjustments: cleanDb.adjustments
+      });
+    }
+
+    var dbObj = {
+      sites: Array.isArray(body.sites) ? body.sites : [],
+      transactions: Array.isArray(body.transactions) ? body.transactions : [],
+      adjustments: Array.isArray(body.adjustments) ? body.adjustments : []
+    };
+    commitWithBackups_(ss, dbObj);
+    return jsonResponse_({ status: 'ok', updatedAt: new Date().toISOString() });
+  } catch (err) {
+    return jsonResponse_({ status: 'error', message: err.message });
+  } finally {
+    try { lock.releaseLock(); } catch (_) {}
+  }
+}
