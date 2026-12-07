@@ -209,16 +209,18 @@ function writeCache_(jsonStr) {
 function commitWithBackups_(ss, dbObj) {
   var newJson = JSON.stringify(dbObj);
   var currentRaw = readTabJson_(ss, 'Backup_New');
-  var currentSummary = readTabSummary_(ss, 'Backup_New');
+  var prevObj = null;
+  try { prevObj = currentRaw ? JSON.parse(currentRaw) : null; } catch (_) { prevObj = null; }
 
-  // Rotate stage backups BEFORE modifying tables/Backup_New, only if changed
-  if (currentRaw && currentRaw !== newJson) {
+  // Rotate stage backups BEFORE modifying tables/Backup_New, only if valid & changed
+  if (currentRaw && prevObj && currentRaw !== newJson) {
     var oldRaw = readTabJson_(ss, 'Backup_Old');
-    var oldSummary = readTabSummary_(ss, 'Backup_Old');
-    if (oldRaw) {
-      writeTabJson_(ss, 'Backup_Old_Old', oldRaw, oldSummary || buildSummary_('Old Old', JSON.parse(oldRaw)));
+    var oldObj = null;
+    try { oldObj = oldRaw ? JSON.parse(oldRaw) : null; } catch (_) { oldObj = null; }
+    if (oldRaw && oldObj) {
+      writeTabJson_(ss, 'Backup_Old_Old', oldRaw, buildSummary_('Old Old', oldObj));
     }
-    writeTabJson_(ss, 'Backup_Old', currentRaw, currentSummary || buildSummary_('Old', JSON.parse(currentRaw)));
+    writeTabJson_(ss, 'Backup_Old', currentRaw, buildSummary_('Old', prevObj));
   } else if (!currentRaw) {
     var existingLive = {
       sites: readSheet_(ss, 'Sites', SCHEMA.Sites),
@@ -241,26 +243,20 @@ function commitWithBackups_(ss, dbObj) {
     transactions: dbObj.transactions,
     adjustments: dbObj.adjustments
   }));
-  try {
-    var prevObj = currentRaw ? JSON.parse(currentRaw) : null;
-    if (prevObj && currentRaw !== newJson) {
-      var prevTx = Array.isArray(prevObj.transactions) ? prevObj.transactions.length : 0;
-      var nextTx = Array.isArray(dbObj.transactions) ? dbObj.transactions.length : 0;
-      if (nextTx > prevTx && dbObj.transactions[0]) {
-        var latest = dbObj.transactions[0];
-        dispatchSlPush_(ss, 'SiteLedger Entry Logged', (latest.category || 'Entry') + ': ₹' + (Number(latest.amount) || 0), 'sl-tx');
-      } else {
-        dispatchSlPush_(ss, 'SiteLedger Updated', dbObj.sites.length + ' sites • ' + nextTx + ' entries', 'sl-sync');
-      }
-    }
-  } catch (_) {}
+  return (prevObj && currentRaw !== newJson) ? prevObj : null;
 }
 
 function doGet(e) {
+  var action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action) : '';
+  if (action !== 'backups') {
+    var cached = readCache_();
+    if (cached) {
+      return ContentService.createTextOutput(cached).setMimeType(ContentService.MimeType.JSON);
+    }
+  }
   var lock = LockService.getScriptLock();
   try {
     lock.waitLock(15000);
-    var action = (e && e.parameter && e.parameter.action) ? String(e.parameter.action) : '';
     var ss = SpreadsheetApp.getActiveSpreadsheet();
 
     if (action === 'backups') {
@@ -274,9 +270,9 @@ function doGet(e) {
       });
     }
 
-    var cached = readCache_();
-    if (cached) {
-      return ContentService.createTextOutput(cached).setMimeType(ContentService.MimeType.JSON);
+    var cachedAfterLock = readCache_();
+    if (cachedAfterLock) {
+      return ContentService.createTextOutput(cachedAfterLock).setMimeType(ContentService.MimeType.JSON);
     }
 
     var payload = {
@@ -295,20 +291,31 @@ function doGet(e) {
 }
 
 function doPost(e) {
-  var lock = LockService.getScriptLock();
+  var body = null;
   try {
-    lock.waitLock(15000);
     if (!e || !e.postData || !e.postData.contents) {
       return jsonResponse_({ status: 'error', message: 'Empty POST body' });
     }
-    var body = JSON.parse(e.postData.contents);
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    body = JSON.parse(e.postData.contents);
+  } catch (parseErr) {
+    return jsonResponse_({ status: 'error', message: 'Invalid JSON: ' + parseErr.message });
+  }
+
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var prevForPush = null;
+  var dbForPush = null;
+  var lock = LockService.getScriptLock();
+  try {
+    lock.waitLock(15000);
 
     if (body && body.action === 'subscribePush') {
       return jsonResponse_(saveSlPushSub_(ss, body));
     }
 
     if (body && body.action === 'restore') {
+      if (body.slot !== 'old' && body.slot !== 'oldOld') {
+        return jsonResponse_({ status: 'error', message: 'Invalid restore slot' });
+      }
       var targetTab = body.slot === 'oldOld' ? 'Backup_Old_Old' : 'Backup_Old';
       var rawRestore = readTabJson_(ss, targetTab);
       if (!rawRestore) {
@@ -330,18 +337,36 @@ function doPost(e) {
       });
     }
 
+    if (!body || !Array.isArray(body.sites) || !Array.isArray(body.transactions) || !Array.isArray(body.adjustments)) {
+      return jsonResponse_({ status: 'error', message: 'Missing Sites/Transactions/Adjustments payload' });
+    }
+
     var dbObj = {
-      sites: Array.isArray(body.sites) ? body.sites : [],
-      transactions: Array.isArray(body.transactions) ? body.transactions : [],
-      adjustments: Array.isArray(body.adjustments) ? body.adjustments : []
+      sites: body.sites,
+      transactions: body.transactions,
+      adjustments: body.adjustments
     };
-    commitWithBackups_(ss, dbObj);
-    return jsonResponse_({ status: 'ok', updatedAt: new Date().toISOString() });
+    prevForPush = commitWithBackups_(ss, dbObj);
+    dbForPush = dbObj;
   } catch (err) {
     return jsonResponse_({ status: 'error', message: err.message });
   } finally {
     try { lock.releaseLock(); } catch (_) {}
   }
+
+  if (prevForPush && dbForPush) {
+    try {
+      var prevTx = Array.isArray(prevForPush.transactions) ? prevForPush.transactions.length : 0;
+      var nextTx = Array.isArray(dbForPush.transactions) ? dbForPush.transactions.length : 0;
+      if (nextTx > prevTx && dbForPush.transactions[0]) {
+        var latest = dbForPush.transactions[0];
+        dispatchSlPush_(ss, 'SiteLedger Entry Logged', (latest.category || 'Entry') + ': ₹' + (Number(latest.amount) || 0), 'sl-tx');
+      } else {
+        dispatchSlPush_(ss, 'SiteLedger Updated', dbForPush.sites.length + ' sites • ' + nextTx + ' entries', 'sl-sync');
+      }
+    } catch (_) {}
+  }
+  return jsonResponse_({ status: 'ok', updatedAt: new Date().toISOString() });
 }
 
 function saveSlPushSub_(ss, body) {

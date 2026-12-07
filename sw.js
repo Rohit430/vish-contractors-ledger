@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vish-site-ledger-v4';
+const CACHE_NAME = 'vish-site-ledger-v5';
 const META_CACHE = 'sl-notif-meta-v1';
 const APP_SHELL = [
   './',
@@ -13,7 +13,7 @@ const APP_SHELL = [
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
+      .then((cache) => Promise.all(APP_SHELL.map((u) => cache.add(new Request(u, { cache: 'reload' })))))
       .then(() => self.skipWaiting())
   );
 });
@@ -47,32 +47,37 @@ self.addEventListener('fetch', (event) => {
           if (res && res.ok) {
             const copy1 = res.clone();
             const copy2 = res.clone();
-            caches.open(CACHE_NAME).then((cache) => {
-              cache.put('./index.html', copy1);
-              cache.put('./', copy2);
-            });
+            event.waitUntil(
+              caches.open(CACHE_NAME).then((cache) => Promise.all([
+                cache.put('./index.html', copy1),
+                cache.put('./', copy2)
+              ]))
+            );
           }
           return res;
         })
-        .catch(() => caches.match(req).then((cached) => cached || caches.match('./index.html') || caches.match('./')))
+        .catch(() => caches.open(CACHE_NAME).then((cache) => cache.match(req).then((cached) => cached || cache.match('./index.html') || cache.match('./'))))
     );
     return;
   }
 
   // Stale-while-revalidate for static assets (manifest, icons)
   event.respondWith(
-    caches.match(req).then((cached) => {
+    caches.open(CACHE_NAME).then((cache) => cache.match(req).then((cached) => {
       const networkFetch = fetch(req)
         .then((res) => {
           if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+            cache.put(req, res.clone());
           }
           return res;
         })
         .catch(() => cached);
-      return cached || networkFetch;
-    })
+      if (cached) {
+        event.waitUntil(networkFetch);
+        return cached;
+      }
+      return networkFetch;
+    }))
   );
 });
 
@@ -123,10 +128,17 @@ self.addEventListener('periodicsync', (event) => {
       const hj = await res.json();
       const workers = Array.isArray(hj && hj.workers) ? hj.workers : [];
       let pend = 0;
-      workers.forEach((w) => { pend += Object.keys((w && w.pendingAttendance) || {}).length; });
-      if (pend > (meta.lastPendingCount || 0)) {
+      workers.forEach((w) => {
+        if (!w || w.isClosed) return;
+        const p = w.pendingAttendance || {};
+        Object.keys(p).forEach((k) => { if (p[k] !== null && p[k] !== undefined) pend++; });
+      });
+      const prevPend = meta.lastPendingCount || 0;
+      if (pend !== prevPend) {
         meta.lastPendingCount = pend;
         await mCache.put('./_notif_meta.json', new Response(JSON.stringify(meta)));
+      }
+      if (pend > prevPend) {
         await self.registration.showNotification('SiteLedger: New Hajiri Approval', {
           body: `${pend} worker attendance request(s) waiting in Hajiri.`,
           icon: './icons/icon-192.png',
