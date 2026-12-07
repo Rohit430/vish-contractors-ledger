@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-07-04" />
+  <meta name="app-build" content="2026-12-07-05" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2249,7 +2249,9 @@
       const workers = (hjObj && Array.isArray(hjObj.workers)) ? hjObj.workers : [];
       let pending = 0, advances = 0;
       workers.forEach(w => {
-        pending += Object.keys((w && w.pendingAttendance) || {}).length;
+        if (w && !w.isClosed) {
+          pending += Object.keys(w.pendingAttendance || {}).length;
+        }
         advances += Array.isArray(w && w.advances) ? w.advances.length : 0;
       });
       return { pending, advances };
@@ -2404,10 +2406,12 @@
         const rate = Number(w && w.rate) || 0;
         const earned = (multSum * rate) + dailyBhada + lumpBhada + trainPass + extraAmt;
         const payable = earned - liya;
-        totalEarned += earned;
-        totalAdvances += liya;
-        totalPayable += payable;
-        workers.push({ id: w.id || '', name: wName, rate: rate, hajiri: multSum, earned: earned, advances: liya, payable: payable });
+        if (!(w && w.isClosed)) {
+          totalEarned += earned;
+          totalAdvances += liya;
+          totalPayable += payable;
+          workers.push({ id: w.id || '', name: wName, rate: rate, hajiri: multSum, earned: earned, advances: liya, payable: payable });
+        }
       });
 
       unimportedAdvances.sort((a, b) => b.date.localeCompare(a.date));
