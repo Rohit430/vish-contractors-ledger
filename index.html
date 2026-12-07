@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-07-02" />
+  <meta name="app-build" content="2026-12-07-03" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1085,6 +1085,100 @@
       border-radius: var(--radius-full);
     }
 
+    /* Connected Business Feed (Hajiri + Andheri Read-Only Hub) */
+    .connected-feed-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .feed-card {
+      padding: 16px 18px;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .feed-card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .feed-kpi-pair {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    .feed-mini-kpi {
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-sage);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      min-width: 0;
+    }
+
+    .feed-mini-kpi .lbl {
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-muted);
+    }
+
+    .feed-mini-kpi .val {
+      font-size: 1.05rem;
+      font-weight: 800;
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .feed-chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .feed-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 9px;
+      border-radius: var(--radius-full);
+      font-size: 0.75rem;
+      font-weight: 600;
+      background: var(--bg-glass-strong);
+      border: 1px solid var(--border-sage);
+      color: var(--text-primary);
+    }
+
+    .adv-import-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .adv-import-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      background: var(--gold-tint);
+      border: 1px solid var(--gold-border);
+      font-size: 0.78rem;
+    }
+
     .empty-state {
       text-align: center;
       padding: 40px 20px;
@@ -1645,9 +1739,12 @@
         </button>
       </div>
       <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
           <p id="slBackupHint" style="font-size:0.8rem; color:var(--text-secondary);">Auto-saves previous snapshots before every edit</p>
-          <button type="button" class="btn-secondary" style="padding:6px 10px; font-size:0.76rem; white-space:nowrap;" onclick="copySiteLedgerAppsScript()">📋 Code.gs</button>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" style="padding:6px 10px; font-size:0.76rem; white-space:nowrap;" onclick="exportAllThreeBusinesses()">📦 Export All 3 DBs</button>
+            <button type="button" class="btn-secondary" style="padding:6px 10px; font-size:0.76rem; white-space:nowrap;" onclick="copySiteLedgerAppsScript()">📋 Code.gs</button>
+          </div>
         </div>
         <div id="slBackupList" style="display:flex; flex-direction:column; gap:8px;"></div>
       </div>
@@ -1665,6 +1762,11 @@
     const PENDING_SYNC_KEY = 'vish_contractors_pending_v2';
     const BACKUP_RING_KEY = 'vish_ledger_backups_v1';
     const SHEETS_API_URL = 'https://script.google.com/macros/s/AKfycbyaJ8GYSz9qPIpR4G_f0-h5ig6JfO4DdghQFkpuzGkgzaRd6pfd_fZbOvCUw8Y15Gx0/exec';
+    const HAJIRI_API_URL = 'https://script.google.com/macros/s/AKfycbyYhVEFvOQ10me3xvV7hectoFzGPB-bTsdqd56uz7C2663QuOg-Xmw9q8_33H65mm5uZw/exec';
+    const ANDHERI_API_URL = 'https://script.google.com/macros/s/AKfycbwx2NOovGVswgqQaGL9J5Wt5ZQc2PIOk3joP-HrV43pfBQr58wLn7FmkOsHt2Htcq4v3A/exec';
+    const HAJIRI_CACHE_KEY = 'vish_ledger_ext_hajiri_v1';
+    const ANDHERI_CACHE_KEY = 'vish_ledger_ext_andheri_v1';
+    const HAJIRI_MULT = { H: 0.5, P: 1.0, P15: 1.5, PP: 2.0, X: 0.0 };
 
     const EXPENSE_CATEGORIES = [
       'Materials',
@@ -1710,6 +1812,10 @@
         sites: [],
         adjustments: [],
         transactions: []
+      },
+      ext: {
+        hajiri: null,
+        andheri: null
       }
     };
 
@@ -1908,6 +2014,276 @@
       const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs || 15000) : null;
       const opts = ctrl ? Object.assign({}, options || {}, { signal: ctrl.signal }) : (options || {});
       return fetch(url, opts).finally(() => { if (timer) clearTimeout(timer); });
+    }
+
+    /* ========================================================================
+       CROSS-APP READ-ONLY HUB (HAJIRI WORKERS + ANDHERI DOORS)
+       ======================================================================== */
+    function hydrateExternalCaches() {
+      try {
+        const hRaw = localStorage.getItem(HAJIRI_CACHE_KEY);
+        if (hRaw) state.ext.hajiri = JSON.parse(hRaw);
+      } catch (_) {}
+      try {
+        const aRaw = localStorage.getItem(ANDHERI_CACHE_KEY);
+        if (aRaw) state.ext.andheri = JSON.parse(aRaw);
+      } catch (_) {}
+    }
+
+    async function fetchExternalBusinessData(showToastOnDone) {
+      if (!navigator.onLine) return;
+      let changed = false;
+      const jobs = [
+        (async () => {
+          try {
+            const sep = HAJIRI_API_URL.includes('?') ? '&' : '?';
+            const res = await fetchWithTimeout(HAJIRI_API_URL + sep + '_t=' + Date.now(), { cache: 'no-store' }, 15000);
+            if (!res.ok) return;
+            const txt = await res.text();
+            if (!txt || txt.trim().startsWith('<')) return;
+            const data = JSON.parse(txt);
+            if (data && Array.isArray(data.workers)) {
+              const snap = Object.assign({}, data, { _fetchedAt: new Date().toISOString() });
+              if (JSON.stringify(state.ext.hajiri) !== JSON.stringify(snap)) {
+                state.ext.hajiri = snap;
+                try { localStorage.setItem(HAJIRI_CACHE_KEY, JSON.stringify(snap)); } catch (_) {}
+                changed = true;
+              }
+            }
+          } catch (_) {}
+        })(),
+        (async () => {
+          try {
+            const sep = ANDHERI_API_URL.includes('?') ? '&' : '?';
+            const res = await fetchWithTimeout(ANDHERI_API_URL + sep + 't=' + Date.now(), { cache: 'no-store' }, 15000);
+            if (!res.ok) return;
+            const txt = await res.text();
+            if (!txt || txt.trim().startsWith('<')) return;
+            const json = JSON.parse(txt);
+            const rawState = (json && json.state) ? json.state : json;
+            if (rawState && rawState.floors) {
+              const snap = { state: rawState, _fetchedAt: new Date().toISOString() };
+              if (JSON.stringify(state.ext.andheri) !== JSON.stringify(snap)) {
+                state.ext.andheri = snap;
+                try { localStorage.setItem(ANDHERI_CACHE_KEY, JSON.stringify(snap)); } catch (_) {}
+                changed = true;
+              }
+            }
+          } catch (_) {}
+        })()
+      ];
+      await Promise.all(jobs);
+      if (changed && !isLedgerBusyEditing()) {
+        render();
+      }
+      if (showToastOnDone) {
+        showToast('Refreshed Hajiri & Andheri live data.');
+      }
+    }
+
+    function computeHajiriSummary() {
+      const hj = state.ext.hajiri;
+      if (!hj || !Array.isArray(hj.workers)) return null;
+      const importedTags = new Set();
+      state.db.transactions.forEach(t => {
+        const m = String(t.note || '').match(/\[HJ:([^\]]+)\]/g);
+        if (m) m.forEach(tag => importedTags.add(tag.slice(4, -1)));
+      });
+
+      let totalEarned = 0;
+      let totalAdvances = 0;
+      let totalPayable = 0;
+      const workers = [];
+      const unimportedAdvances = [];
+
+      hj.workers.forEach(w => {
+        let multSum = 0;
+        const att = (w && w.attendance && typeof w.attendance === 'object') ? w.attendance : {};
+        Object.keys(att).forEach(ymd => {
+          const val = att[ymd];
+          if (val && HAJIRI_MULT[val] !== undefined) multSum += HAJIRI_MULT[val];
+        });
+        let dailyBhada = 0;
+        const bhadaMap = (w && w.dailyBhada && typeof w.dailyBhada === 'object') ? w.dailyBhada : {};
+        Object.keys(bhadaMap).forEach(ymd => {
+          const b = Number(bhadaMap[ymd]) || 0;
+          if (b > 0) dailyBhada += b;
+        });
+        let lumpBhada = 0, trainPass = 0, extraAmt = 0;
+        const extras = (w && w.extras && typeof w.extras === 'object') ? w.extras : {};
+        Object.keys(extras).forEach(ym => {
+          const m = extras[ym];
+          if (!m) return;
+          lumpBhada += Number(m.lumpBhada) || 0;
+          trainPass += Number(m.trainPass) || 0;
+          extraAmt += Number(m.extraAmt) || 0;
+        });
+        let liya = 0;
+        const advs = Array.isArray(w && w.advances) ? w.advances : [];
+        const wName = (w && (w.nameEn || w.name || w.nameHi)) ? String(w.nameEn || w.name || w.nameHi) : 'Worker';
+        advs.forEach((a, idx) => {
+          const amt = Number(a && a.amount) || 0;
+          if (amt <= 0) return;
+          liya += amt;
+          const advId = String((a && a.id) ? a.id : `${w.id || 'w'}_${a.date || 'd'}_${idx}_${amt}`);
+          if (!importedTags.has(advId)) {
+            unimportedAdvances.push({
+              advId: advId,
+              workerName: wName,
+              date: (a && a.date) ? String(a.date) : todayISO(),
+              amount: amt,
+              mode: (a && a.mode) ? String(a.mode) : 'cash'
+            });
+          }
+        });
+        const rate = Number(w && w.rate) || 0;
+        const earned = (multSum * rate) + dailyBhada + lumpBhada + trainPass + extraAmt;
+        const payable = earned - liya;
+        totalEarned += earned;
+        totalAdvances += liya;
+        totalPayable += payable;
+        workers.push({ id: w.id || '', name: wName, rate: rate, hajiri: multSum, earned: earned, advances: liya, payable: payable });
+      });
+
+      unimportedAdvances.sort((a, b) => b.date.localeCompare(a.date));
+      return {
+        workersCount: workers.length,
+        workers: workers,
+        totalEarned: totalEarned,
+        totalAdvances: totalAdvances,
+        totalPayable: totalPayable,
+        unimportedAdvances: unimportedAdvances,
+        fetchedAt: hj._fetchedAt || ''
+      };
+    }
+
+    function computeAndheriSummary() {
+      const wrapper = state.ext.andheri;
+      const st = wrapper && wrapper.state;
+      if (!st || !st.floors) return null;
+      const rates = st.doorRates || { main: 0, bedroom: 0, bathroom: 0 };
+      const subs = Array.isArray(st.subcontractors) ? st.subcontractors : [];
+      const payments = Array.isArray(st.payments) ? st.payments : [];
+      const bySub = {};
+      subs.forEach(s => {
+        bySub[s.id] = { id: s.id, name: s.name || s.id, done: 0, earned: 0, paid: 0, color: s.color || '#157347' };
+      });
+      payments.forEach(p => {
+        if (p && p.subcontractorId && bySub[p.subcontractorId]) {
+          bySub[p.subcontractorId].paid += Number(p.amount) || 0;
+        }
+      });
+
+      const isDoneDoor = d => {
+        if (!d) return false;
+        if (typeof d.done === 'boolean') return d.done;
+        return Boolean(d.hung && d.handle && d.lock && d.stopper);
+      };
+      const doorRate = type => {
+        if (type === 'main') return Number(rates.main) || 0;
+        if (type === 'bedroom') return Number(rates.bedroom) || 0;
+        if (type === 'bathroom') return Number(rates.bathroom) || 0;
+        return 0;
+      };
+
+      let totalDoors = 0, doneDoors = 0;
+      for (let f = 1; f <= 22; f++) {
+        const fl = st.floors[f];
+        if (!fl || !fl.flats) continue;
+        const unitDoorLists = [];
+        [1, 2].forEach(n => { if (fl.flats[n] && Array.isArray(fl.flats[n].doors)) unitDoorLists.push(fl.flats[n].doors); });
+        if (fl.isJodi && fl.flats[3] && fl.flats[4]) {
+          const d3 = fl.flats[3].doors || [];
+          const d4 = fl.flats[4].doors || [];
+          unitDoorLists.push([d3[0], d3[1], d4[1], d3[2], d3[3], d4[2], d4[3]].filter(Boolean));
+        } else {
+          [3, 4].forEach(n => { if (fl.flats[n] && Array.isArray(fl.flats[n].doors)) unitDoorLists.push(fl.flats[n].doors); });
+        }
+        [5, 6].forEach(n => { if (fl.flats[n] && Array.isArray(fl.flats[n].doors)) unitDoorLists.push(fl.flats[n].doors); });
+
+        unitDoorLists.forEach(list => {
+          list.forEach(d => {
+            totalDoors++;
+            if (isDoneDoor(d)) {
+              doneDoors++;
+              if (d.subcontractorId && bySub[d.subcontractorId]) {
+                bySub[d.subcontractorId].done++;
+                bySub[d.subcontractorId].earned += doorRate(d.type);
+              }
+            }
+          });
+        });
+      }
+
+      const subList = Object.values(bySub);
+      const totalEarned = subList.reduce((acc, s) => acc + s.earned, 0);
+      const totalPaid = subList.reduce((acc, s) => acc + s.paid, 0);
+      return {
+        totalDoors: totalDoors,
+        doneDoors: doneDoors,
+        pct: totalDoors ? Math.round((doneDoors / totalDoors) * 100) : 0,
+        subcontractors: subList,
+        totalEarned: totalEarned,
+        totalPaid: totalPaid,
+        totalBalance: totalEarned - totalPaid,
+        fetchedAt: wrapper._fetchedAt || ''
+      };
+    }
+
+    function importHajiriAdvance(advId, selectId) {
+      if (state.db.sites.length === 0) {
+        showToast('Create at least one Site before importing labor expenses.');
+        openSiteModal();
+        return;
+      }
+      const hjSummary = computeHajiriSummary();
+      const item = hjSummary && hjSummary.unimportedAdvances.find(a => a.advId === advId);
+      if (!item) {
+        showToast('This advance was already imported or removed.');
+        render();
+        return;
+      }
+      const selEl = document.getElementById(selectId);
+      const siteId = (selEl && selEl.value) ? selEl.value : state.db.sites[0].id;
+      const modeLow = String(item.mode || '').toLowerCase();
+      const paymentMode = modeLow === 'upi' || modeLow === 'online' ? 'UPI' : (modeLow === 'bank' ? 'Bank Transfer' : 'Cash');
+
+      state.db.transactions.unshift({
+        id: generateId('tx'),
+        siteId: siteId,
+        date: item.date || todayISO(),
+        type: 'expense',
+        category: 'Labor',
+        amount: item.amount,
+        paymentMode: paymentMode,
+        note: `Hajiri Advance — ${item.workerName} [HJ:${item.advId}]`,
+        createdAt: todayISO()
+      });
+      saveDB();
+      render();
+      showToast(`Imported ${formatINR(item.amount)} (${item.workerName}) to Labor expenses!`);
+    }
+
+    async function exportAllThreeBusinesses() {
+      showToast('Gathering SiteLedger, Hajiri & Andheri backups...');
+      await fetchExternalBusinessData(false);
+      const bundle = {
+        app: 'Vish Contractors — Master 3-App DB Backup',
+        exportedAt: new Date().toISOString(),
+        siteLedger: state.db,
+        hajiri: state.ext.hajiri || null,
+        andheriDoors: (state.ext.andheri && state.ext.andheri.state) ? state.ext.andheri.state : null
+      };
+      const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `VishContractors_Master_Backup_${todayISO()}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      showToast('Downloaded Master 3-DB Backup JSON!');
     }
 
     /* ========================================================================
@@ -2208,6 +2584,137 @@
     /* ------------------------------------------------------------------------
        VIEW 1: DASHBOARD
        ------------------------------------------------------------------------ */
+    function renderConnectedBusinessFeed(g) {
+      const hj = computeHajiriSummary();
+      const andheri = computeAndheriSummary();
+      const siteOpts = state.db.sites.map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)}</option>`).join('');
+      const netAfterWorkers = hj ? (g.netProfit - Math.max(0, hj.totalPayable)) : g.netProfit;
+
+      return `
+        <div class="section-header" style="margin-top:4px;">
+          <div>
+            <h2 class="section-title">Connected Business Hub</h2>
+            <p class="section-subtitle">Live read-only feed from Hajiri Card &amp; Andheri Doors (no edits sent back)</p>
+          </div>
+          <button type="button" class="btn-secondary" onclick="fetchExternalBusinessData(true)">🔄 Refresh Feed</button>
+        </div>
+
+        <div class="connected-feed-grid">
+          <!-- CARD 1: HAJIRI WORKERS PAYABLE & 1-CLICK LABOR EXPENSE IMPORT -->
+          <div class="card feed-card">
+            <div class="feed-card-head">
+              <div>
+                <h3 style="font-size:0.98rem; font-weight:700; color:var(--emerald-deep);">👷 Hajiri Workers Payable</h3>
+                <p style="font-size:0.75rem; color:var(--text-secondary);">Live karigar hisab &amp; advance import</p>
+              </div>
+              <a href="https://rohit430.github.io/vish-contractors-hajiri/" target="_blank" rel="noopener" class="btn-secondary" style="padding:5px 9px; font-size:0.73rem; text-decoration:none;">Open Hajiri ↗</a>
+            </div>
+
+            ${!hj ? `
+              <div style="font-size:0.82rem; color:var(--text-secondary); padding:10px 0;">Loading Hajiri worker data...</div>
+            ` : `
+              <div class="feed-kpi-pair">
+                <div class="feed-mini-kpi">
+                  <div class="lbl">Worker Payable (${hj.workersCount})</div>
+                  <div class="val ${hj.totalPayable > 0 ? 'text-terracotta' : 'text-emerald'}">${formatINR(hj.totalPayable)}</div>
+                </div>
+                <div class="feed-mini-kpi">
+                  <div class="lbl">Net After Workers</div>
+                  <div class="val ${netAfterWorkers >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(netAfterWorkers)}</div>
+                </div>
+              </div>
+
+              <div class="feed-chip-list">
+                ${hj.workers.map(w => `
+                  <span class="feed-chip">
+                    <span>${escapeHTML(w.name)}</span>
+                    <strong class="${w.payable > 0 ? 'text-terracotta' : 'text-emerald'}">${formatINR(w.payable)}</strong>
+                  </span>
+                `).join('')}
+              </div>
+
+              ${hj.unimportedAdvances.length > 0 ? `
+                <div style="border-top:1px solid var(--border-sage); padding-top:10px;">
+                  <div style="font-size:0.76rem; font-weight:700; color:var(--gold-dark); margin-bottom:6px;">
+                    Unimported Hajiri Advances (${hj.unimportedAdvances.length})
+                  </div>
+                  <div class="adv-import-list">
+                    ${hj.unimportedAdvances.slice(0, 12).map((adv, idx) => {
+                      const selId = 'hjAdvSite_' + idx;
+                      return `
+                        <div class="adv-import-row">
+                          <div style="min-width:130px; flex:1;">
+                            <div style="font-weight:700; color:var(--text-primary);">${escapeHTML(adv.workerName)} &bull; ${formatINR(adv.amount)}</div>
+                            <div style="font-size:0.71rem; color:var(--text-secondary);">${escapeHTML(formatDate(adv.date))} &bull; ${escapeHTML(adv.mode.toUpperCase())}</div>
+                          </div>
+                          ${state.db.sites.length > 0 ? `
+                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                              <select id="${selId}" class="form-select" style="width:auto; min-width:120px; padding:4px 8px; font-size:0.74rem;">${siteOpts}</select>
+                              <button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.73rem;" onclick="importHajiriAdvance(${escAttrJson(adv.advId)}, ${escAttrJson(selId)})">+ Labor</button>
+                            </div>
+                          ` : `<span style="font-size:0.72rem; color:var(--text-muted);">Add a site first</span>`}
+                        </div>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>
+              ` : `
+                <div style="font-size:0.76rem; color:var(--emerald-rich); font-weight:600; border-top:1px solid var(--border-sage); padding-top:8px;">
+                  ✓ All Hajiri advances are synced into SiteLedger Labor expenses.
+                </div>
+              `}
+            `}
+          </div>
+
+          <!-- CARD 2: ANDHERI SITE (DOORS) READ-ONLY SUMMARY -->
+          <div class="card feed-card">
+            <div class="feed-card-head">
+              <div>
+                <h3 style="font-size:0.98rem; font-weight:700; color:var(--emerald-deep);">🚪 Andheri Site (Doors)</h3>
+                <p style="font-size:0.75rem; color:var(--text-secondary);">Separate tracker &bull; Read-only overview</p>
+              </div>
+              <a href="https://rohit430.github.io/andheri-site-doors/" target="_blank" rel="noopener" class="btn-secondary" style="padding:5px 9px; font-size:0.73rem; text-decoration:none;">Open Andheri ↗</a>
+            </div>
+
+            ${!andheri ? `
+              <div style="font-size:0.82rem; color:var(--text-secondary); padding:10px 0;">Loading Andheri Doors status...</div>
+            ` : `
+              <div class="feed-kpi-pair">
+                <div class="feed-mini-kpi">
+                  <div class="lbl">Doors Progress</div>
+                  <div class="val text-emerald">${andheri.doneDoors} / ${andheri.totalDoors} (${andheri.pct}%)</div>
+                </div>
+                <div class="feed-mini-kpi">
+                  <div class="lbl">Contractor Balance</div>
+                  <div class="val" style="color:var(--gold-dark);">${formatINR(andheri.totalBalance)}</div>
+                </div>
+              </div>
+
+              <div>
+                <div class="breakdown-top" style="margin-bottom:4px;">
+                  <span style="color:var(--text-secondary);">Door Work Value: <strong>${formatINR(andheri.totalEarned)}</strong></span>
+                  <span style="color:var(--emerald-rich);">Paid: <strong>${formatINR(andheri.totalPaid)}</strong></span>
+                </div>
+                <div class="breakdown-bar-bg">
+                  <div class="breakdown-bar-fill" style="width:${andheri.pct}%;"></div>
+                </div>
+              </div>
+
+              <div class="feed-chip-list">
+                ${andheri.subcontractors.map(s => `
+                  <span class="feed-chip">
+                    <span style="width:8px; height:8px; border-radius:50%; background:${escapeHTML(s.color)}; display:inline-block;"></span>
+                    <span>${escapeHTML(s.name)}: ${s.done}d</span>
+                    <strong>${formatINR(s.earned - s.paid)} left</strong>
+                  </span>
+                `).join('')}
+              </div>
+            `}
+          </div>
+        </div>
+      `;
+    }
+
     function renderDashboard() {
       const g = getGlobalStats();
       const activeSites = state.db.sites.filter(s => s.status === 'Active');
@@ -2271,6 +2778,8 @@
             `;
           }).join('')}
         </div>
+
+        ${renderConnectedBusinessFeed(g)}
 
         <!-- Active Sites Grid -->
         <div class="section-header">
@@ -3360,6 +3869,7 @@
       }
       updateInstallButtonUI();
       loadDB();
+      hydrateExternalCaches();
       setOfflineIndicator(!navigator.onLine);
       render();
       if (state.pendingSync && navigator.onLine) {
@@ -3367,6 +3877,7 @@
       } else {
         fetchFromSheets(false);
       }
+      setTimeout(() => fetchExternalBusinessData(false), 400);
       setTimeout(checkForAppUpdate, 2500);
       setInterval(() => {
         if (document.visibilityState === 'visible') {
@@ -3383,8 +3894,9 @@
       setInterval(() => {
         if (document.visibilityState === 'visible') {
           checkForAppUpdate();
+          fetchExternalBusinessData(false);
         }
-      }, 25000);
+      }, 30000);
     });
   </script>
 </body>
