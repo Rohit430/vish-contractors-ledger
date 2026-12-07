@@ -318,10 +318,13 @@ function doPost(e) {
       if (secret && String(body.secret || '') !== secret) {
         return jsonResponse_({ status: 'error', message: 'Unauthorized' });
       }
+      if (body.allKinds) {
+        return jsonResponse_({ status: 'ok', results: sendAllSlSamples_(ss) });
+      }
       var res = dispatchSlPush_(
         ss,
-        body.title || 'Vish Contractors — SiteLedger Alert',
-        body.body || 'Sample test notification: SiteLedger background alerts are active.',
+        body.title || 'SiteLedger Alerts Active',
+        body.body || 'Background cashflow, budget, and site notifications are ready.',
         'sl-sample-' + Date.now()
       );
       return jsonResponse_({ status: 'ok', result: res });
@@ -375,9 +378,15 @@ function doPost(e) {
       var nextTx = Array.isArray(dbForPush.transactions) ? dbForPush.transactions.length : 0;
       if (nextTx > prevTx && dbForPush.transactions[0]) {
         var latest = dbForPush.transactions[0];
-        dispatchSlPush_(ss, 'SiteLedger Entry Logged', (latest.category || 'Entry') + ': ₹' + (Number(latest.amount) || 0), 'sl-tx');
+        var amtLabel = '₹' + (Number(latest.amount) || 0).toLocaleString('en-IN');
+        var kindTitle = latest.type === 'payment'
+          ? (amtLabel + ' Client Payment Received')
+          : (amtLabel + ' Expense Recorded');
+        var siteMatch = (dbForPush.sites || []).filter(function(s) { return s.id === latest.siteId; })[0];
+        var siteLabel = siteMatch ? siteMatch.name : 'Project Site';
+        dispatchSlPush_(ss, kindTitle, siteLabel + ' • ' + (latest.category || 'Entry') + ' (' + (latest.paymentMode || 'Cash') + ')', 'sl-tx');
       } else {
-        dispatchSlPush_(ss, 'SiteLedger Updated', dbForPush.sites.length + ' sites • ' + nextTx + ' entries', 'sl-sync');
+        dispatchSlPush_(ss, 'SiteLedger Synced', dbForPush.sites.length + ' sites • ' + nextTx + ' ledger entries updated.', 'sl-sync');
       }
     } catch (_) {}
   }
@@ -454,14 +463,19 @@ function dispatchSlPush_(ss, title, body, tag) {
   }
 }
 
+function sendAllSlSamples_(ss) {
+  var ts = Date.now();
+  return [
+    dispatchSlPush_(ss, '₹25,000 Client Payment Received', 'Sample Site • Running Bill (UPI)', 'sl-sample-pay-' + ts),
+    dispatchSlPush_(ss, 'Budget Warning (90%) — Sample Site', 'Expenses reached ₹45,000 of ₹50,000 budget.', 'sl-sample-budget-' + ts),
+    dispatchSlPush_(ss, 'Hajiri Approval Waiting', '2 worker attendance requests waiting for review.', 'sl-sample-hj-' + ts),
+    dispatchSlPush_(ss, 'Andheri Doors Updated', '215 of 652 doors marked complete (33%).', 'sl-sample-and-' + ts)
+  ];
+}
+
 function sendSampleNotification() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var res = dispatchSlPush_(
-    ss,
-    'Vish Contractors — SiteLedger Alert',
-    'Sample test notification: SiteLedger background alerts are active.',
-    'sl-sample-' + Date.now()
-  );
+  var res = sendAllSlSamples_(ss);
   Logger.log(JSON.stringify(res));
   return res;
 }
