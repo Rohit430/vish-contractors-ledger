@@ -15,18 +15,18 @@
  */
 
 var SCHEMA = {
-  Sites: ['id', 'name', 'clientName', 'address', 'quotation', 'status', 'createdAt'],
+  Sites: ['id', 'name', 'clientName', 'address', 'quotation', 'status', 'createdAt', 'budget'],
   Transactions: ['id', 'siteId', 'date', 'type', 'category', 'paymentMode', 'amount', 'note', 'createdAt'],
   Adjustments: ['id', 'siteId', 'date', 'type', 'amount', 'reason', 'createdAt']
 };
 
-var NUMERIC_FIELDS = { quotation: true, amount: true };
+var NUMERIC_FIELDS = { quotation: true, amount: true, budget: true };
 var CHUNK_SIZE = 45000;
 var CACHE_KEY_PREFIX = 'sl_state_v2_';
 var CACHE_TTL_SEC = 21600;
 var CACHE_CHUNK_CHARS = 30000;
 var PUSH_RELAY_URL = '';
-var PUSH_RELAY_SECRET = '';
+var PUSH_RELAY_SECRET = 'ww20NDHy_7HO7yi9sBeZT_h-1hKAhKCv';
 var NTFY_TOPIC = '';
 
 function getOrInitSheet_(ss, name, headers) {
@@ -39,7 +39,7 @@ function getOrInitSheet_(ss, name, headers) {
       .setBackground('#0f3d2e')
       .setFontColor('#ffffff')
       .setFontWeight('bold');
-  } else if (sheet.getLastRow() === 0) {
+  } else if (sheet.getLastRow() === 0 || sheet.getLastColumn() < headers.length) {
     sheet.getRange(1, 1, 1, headers.length).setValues([headers]);
     sheet.setFrozenRows(1);
   }

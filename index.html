@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-07-06" />
+  <meta name="app-build" content="2026-12-07-07" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -706,6 +706,101 @@
     .status-Active { background: var(--emerald-tint); color: var(--emerald-rich); border: 1px solid var(--emerald-border); }
     .status-Completed { background: var(--gold-tint); color: var(--gold-dark); border: 1px solid var(--gold-border); }
     .status-OnHold { background: var(--terracotta-tint); color: var(--terracotta); border: 1px solid var(--terracotta-border); }
+
+    .dash-scope-toggle {
+      display: inline-flex;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      border-radius: var(--radius-full);
+      padding: 3px;
+      gap: 3px;
+    }
+
+    .dash-scope-btn {
+      background: transparent;
+      border: none;
+      color: rgba(255, 255, 255, 0.78);
+      font-size: 0.75rem;
+      font-weight: 700;
+      padding: 5px 12px;
+      border-radius: var(--radius-full);
+      cursor: pointer;
+      transition: background 0.15s, color 0.15s;
+    }
+
+    .dash-scope-btn.active {
+      background: var(--gold);
+      color: #1B2820;
+    }
+
+    .dash-compare-bar {
+      margin-top: 12px;
+      padding: 9px 13px;
+      border-radius: var(--radius-sm);
+      background: rgba(0, 0, 0, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px 16px;
+      font-size: 0.78rem;
+      color: rgba(255, 255, 255, 0.9);
+    }
+
+    .site-month-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      font-size: 0.75rem;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      background: #F6F8F6;
+      border: 1px solid var(--border-sage);
+      color: var(--text-secondary);
+    }
+
+    .budget-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      font-size: 0.69rem;
+      font-weight: 700;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+
+    .budget-pill.warn { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
+    .budget-pill.over { background: var(--terracotta-tint); color: var(--terracotta); border: 1px solid var(--terracotta-border); }
+
+    .tx-source-badge {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: var(--radius-full);
+      font-size: 0.67rem;
+      font-weight: 700;
+      background: #E0E7FF;
+      color: #3730A3;
+      border: 1px solid #C7D2FE;
+    }
+
+    .tx-source-badge.hajiri { background: #FEF3C7; color: #92400E; border-color: #FCD34D; }
+    .tx-source-warn {
+      display: none;
+      margin-bottom: 12px;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      background: #FFFBEB;
+      border: 1px solid #FDE68A;
+      color: #92400E;
+      font-size: 0.77rem;
+      font-weight: 600;
+    }
 
     .site-metrics {
       display: grid;
@@ -1556,6 +1651,7 @@
       <form id="txForm" onsubmit="saveTransaction(event)">
         <div class="modal-body">
           <input type="hidden" id="txId" />
+          <div id="txSourceWarn" class="tx-source-warn"></div>
 
           <div class="segmented-toggle">
             <button type="button" id="segExpense" class="seg-btn active-terracotta" onclick="setTxType('expense')">Expense (Out)</button>
@@ -1693,6 +1789,11 @@
                 <option value="On Hold">On Hold</option>
               </select>
             </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="siteBudget">Expense Budget Alert Limit (₹, Optional)</label>
+            <input type="number" id="siteBudget" class="form-input" placeholder="Leave blank for no budget alert (triggers at 85%+)" min="0" step="any" />
           </div>
         </div>
         <div class="modal-footer">
@@ -1833,6 +1934,7 @@
       selectedSiteId: null,
       siteFilterStatus: 'All',
       siteSearch: '',
+      dashScope: 'month',
       ledgerFilters: {
         siteId: 'ALL',
         type: 'ALL',
@@ -2079,7 +2181,7 @@
     }
 
     const SL_ALERTS_KEY = 'vish_ledger_alerts_v1';
-    const SL_VAPID_PUBLIC_KEY = '';
+    const SL_VAPID_PUBLIC_KEY = 'BNv4TMQVcWGIA6yGhj1N-C6Ry4ZoTbnj5nHq75HHOpKltqbwDZEvIjqJoYubuCMaKjD_VeHjE2mwBbNueDt_Hv4';
     let _slHasDbBaseline = false;
     let _slHasHjBaseline = false;
     let _slHasAndBaseline = false;
@@ -2587,6 +2689,7 @@
         note: `Hajiri Advance — ${item.workerName} [HJ:${item.advId}]`,
         createdAt: todayISO()
       });
+      checkSiteBudgetAlerts(siteId);
       saveDB();
       render();
       showToast(`Imported ${formatINR(item.amount)} (${item.workerName}) to Labor expenses!`);
@@ -2630,6 +2733,7 @@
         clientName: s.clientName || '',
         address: s.address || '',
         quotation: Number(s.quotation !== undefined ? s.quotation : s.originalQuote) || 0,
+        budget: Math.max(0, Number(s.budget) || 0),
         status: s.status || 'Active',
         createdAt: s.createdAt || ''
       }));
@@ -2807,6 +2911,38 @@
     /* ========================================================================
        FINANCIAL CALCULATIONS
        ======================================================================== */
+    function getTxSourceInfo(tx) {
+      if (!tx) return null;
+      const note = String(tx.note || '');
+      if (/\[HJ:[^\]]+\]/i.test(note) || /^Hajiri Advance\b/i.test(note)) {
+        return { key: 'hajiri', label: 'From Hajiri', cls: 'hajiri' };
+      }
+      if (/\[AND:[^\]]+\]/i.test(note) || /^Andheri\b/i.test(note)) {
+        return { key: 'andheri', label: 'From Andheri', cls: 'andheri' };
+      }
+      return null;
+    }
+
+    function checkSiteBudgetAlerts(siteId) {
+      const site = getSiteById(siteId);
+      if (!site) return;
+      const s = getSiteStats(site);
+      if (!s.budget || s.budget <= 0 || s.budgetPct < 85) return;
+      const level = s.budgetPct >= 100 ? 'over' : 'warn';
+      try {
+        const key = 'vish_sl_budget_notifs_v1';
+        const seen = JSON.parse(localStorage.getItem(key) || '{}');
+        const prev = seen[site.id];
+        if (prev === level || (prev === 'over' && level === 'warn')) return;
+        seen[site.id] = level;
+        localStorage.setItem(key, JSON.stringify(seen));
+        const msg = level === 'over'
+          ? `${site.name}: Expenses (${formatINR(s.expenses)}) exceeded ${formatINR(s.budget)} budget (${s.budgetPct}%).`
+          : `${site.name}: Expenses reached ${s.budgetPct}% of ${formatINR(s.budget)} budget.`;
+        pushSlAlert('Budget Alert: ' + site.name, msg, 'sl-budget-' + site.id);
+      } catch (_) {}
+    }
+
     function getSiteStats(site) {
       const siteAdjs = state.db.adjustments.filter(a => a.siteId === site.id);
       const extraWork = siteAdjs
@@ -2818,6 +2954,7 @@
 
       const originalQuote = Number(site.quotation || 0);
       const netBillable = originalQuote + extraWork - deductions;
+      const ym = todayISO().slice(0, 7);
 
       const siteTxs = state.db.transactions.filter(t => t.siteId === site.id);
       const received = siteTxs
@@ -2826,6 +2963,20 @@
       const expenses = siteTxs
         .filter(t => t.type === 'expense')
         .reduce((s, t) => s + Number(t.amount || 0), 0);
+
+      const monthTxs = siteTxs.filter(t => String(t.date || '').startsWith(ym));
+      const monthReceived = monthTxs
+        .filter(t => t.type === 'payment')
+        .reduce((s, t) => s + Number(t.amount || 0), 0);
+      const monthExpenses = monthTxs
+        .filter(t => t.type === 'expense')
+        .reduce((s, t) => s + Number(t.amount || 0), 0);
+      const monthNet = monthReceived - monthExpenses;
+      const isRunningThisMonth = site.status === 'Active' || monthTxs.length > 0;
+
+      const budget = Math.max(0, Number(site.budget) || 0);
+      const budgetPct = budget > 0 ? Math.round((expenses / budget) * 100) : 0;
+      const budgetState = budget > 0 ? (budgetPct >= 100 ? 'over' : (budgetPct >= 85 ? 'warn' : 'ok')) : 'none';
 
       const rawPending = netBillable - received;
       const pending = rawPending > 0 ? rawPending : 0;
@@ -2840,6 +2991,13 @@
         netBillable,
         received,
         expenses,
+        monthReceived,
+        monthExpenses,
+        monthNet,
+        isRunningThisMonth,
+        budget,
+        budgetPct,
+        budgetState,
         pending,
         overpaid,
         actualProfit,
@@ -2853,6 +3011,10 @@
       let totalPending = 0;
       let totalDeductions = 0;
       let totalExtraWork = 0;
+      let monthRunningSitesCount = 0;
+      let monthReceived = 0;
+      let monthExpenses = 0;
+      const ym = todayISO().slice(0, 7);
 
       state.db.sites.forEach(site => {
         const s = getSiteStats(site);
@@ -2860,15 +3022,24 @@
         totalPending += s.pending;
         totalDeductions += s.deductions;
         totalExtraWork += s.extraWork;
+        if (s.isRunningThisMonth) monthRunningSitesCount++;
       });
 
-      const totalReceived = state.db.transactions
-        .filter(t => t.type === 'payment')
-        .reduce((s, t) => s + Number(t.amount || 0), 0);
-      const totalExpenses = state.db.transactions
-        .filter(t => t.type === 'expense')
-        .reduce((s, t) => s + Number(t.amount || 0), 0);
+      let totalReceived = 0;
+      let totalExpenses = 0;
+      state.db.transactions.forEach(t => {
+        const amt = Number(t.amount || 0);
+        const inMonth = String(t.date || '').startsWith(ym);
+        if (t.type === 'payment') {
+          totalReceived += amt;
+          if (inMonth) monthReceived += amt;
+        } else {
+          totalExpenses += amt;
+          if (inMonth) monthExpenses += amt;
+        }
+      });
       const netProfit = totalReceived - totalExpenses;
+      const monthNet = monthReceived - monthExpenses;
 
       const modeTotals = {};
       PAYMENT_MODES.forEach(m => modeTotals[m] = { payment: 0, expense: 0 });
@@ -2886,8 +3057,18 @@
         totalReceived,
         totalExpenses,
         netProfit,
+        monthYM: ym,
+        monthRunningSitesCount,
+        monthReceived,
+        monthExpenses,
+        monthNet,
         modeTotals
       };
+    }
+
+    function setDashScope(scope) {
+      state.dashScope = scope === 'lifetime' ? 'lifetime' : 'month';
+      render();
     }
 
     function getSiteById(id) {
@@ -3068,6 +3249,8 @@
 
     function renderDashboard() {
       const g = getGlobalStats();
+      const isMonth = state.dashScope !== 'lifetime';
+      const monthTitle = new Date(g.monthYM + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
       const activeSites = state.db.sites.filter(s => s.status === 'Active');
       const recentTx = [...state.db.transactions]
         .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
@@ -3079,35 +3262,71 @@
           <div class="hero-top-row">
             <div>
               <h2 class="hero-title">Financial Overview</h2>
-              <p class="hero-sub">${state.db.sites.length} Project Sites &bull; ${state.db.transactions.length} Ledger Entries</p>
+              <p class="hero-sub">${isMonth ? `${escapeHTML(monthTitle)} &bull; ${g.monthRunningSitesCount} Sites Running This Month` : `${state.db.sites.length} Project Sites &bull; ${state.db.transactions.length} Ledger Entries`}</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <span class="gold-pill">Deductions / Write-Offs: ${formatINR(g.totalDeductions)}</span>
+              <div class="dash-scope-toggle" role="group" aria-label="Dashboard scope">
+                <button type="button" id="dashScopeMonthBtn" class="dash-scope-btn ${isMonth ? 'active' : ''}" onclick="setDashScope('month')">This Month</button>
+                <button type="button" id="dashScopeLifeBtn" class="dash-scope-btn ${!isMonth ? 'active' : ''}" onclick="setDashScope('lifetime')">Lifetime</button>
+              </div>
               <button class="btn-gold" onclick="openSiteModal()">+ New Site</button>
             </div>
           </div>
 
           <div class="hero-kpi-grid">
-            <div class="hero-kpi">
-              <span class="hero-kpi-label">Net Profit / Cashflow</span>
-              <span class="hero-kpi-val ${g.netProfit >= 0 ? 'emerald' : 'coral'}">${formatINR(g.netProfit)}</span>
-              <span class="hero-kpi-meta">Received minus Expenses</span>
-            </div>
-            <div class="hero-kpi">
-              <span class="hero-kpi-label">Total Client Received</span>
-              <span class="hero-kpi-val emerald">${formatINR(g.totalReceived)}</span>
-              <span class="hero-kpi-meta">Across all sites</span>
-            </div>
-            <div class="hero-kpi">
-              <span class="hero-kpi-label">Total Expenses</span>
-              <span class="hero-kpi-val coral">${formatINR(g.totalExpenses)}</span>
-              <span class="hero-kpi-meta">Material, labor &amp; subcontracts</span>
-            </div>
-            <div class="hero-kpi">
-              <span class="hero-kpi-label">Pending from Clients</span>
-              <span class="hero-kpi-val gold">${formatINR(g.totalPending)}</span>
-              <span class="hero-kpi-meta">Net Billable: ${formatINR(g.totalNetBillable)}</span>
-            </div>
+            ${isMonth ? `
+              <div class="hero-kpi">
+                <span class="hero-kpi-label">This Month Running</span>
+                <span class="hero-kpi-val gold">${g.monthRunningSitesCount} Site${g.monthRunningSitesCount === 1 ? '' : 's'}</span>
+                <span class="hero-kpi-meta">${activeSites.length} marked Active</span>
+              </div>
+              <div class="hero-kpi">
+                <span class="hero-kpi-label">Monthly Received</span>
+                <span class="hero-kpi-val emerald">${formatINR(g.monthReceived)}</span>
+                <span class="hero-kpi-meta">Money in (${escapeHTML(g.monthYM)})</span>
+              </div>
+              <div class="hero-kpi">
+                <span class="hero-kpi-label">Monthly Expenses</span>
+                <span class="hero-kpi-val coral">${formatINR(g.monthExpenses)}</span>
+                <span class="hero-kpi-meta">Spent in ${escapeHTML(g.monthYM)}</span>
+              </div>
+              <div class="hero-kpi">
+                <span class="hero-kpi-label">Monthly Net</span>
+                <span class="hero-kpi-val ${g.monthNet >= 0 ? 'emerald' : 'coral'}">${formatINR(g.monthNet)}</span>
+                <span class="hero-kpi-meta">Lifetime Pending: ${formatINR(g.totalPending)}</span>
+              </div>
+            ` : `
+              <div class="hero-kpi">
+                <span class="hero-kpi-label">Net Profit / Cashflow</span>
+                <span class="hero-kpi-val ${g.netProfit >= 0 ? 'emerald' : 'coral'}">${formatINR(g.netProfit)}</span>
+                <span class="hero-kpi-meta">Received minus Expenses</span>
+              </div>
+              <div class="hero-kpi">
+                <span class="hero-kpi-label">Total Client Received</span>
+                <span class="hero-kpi-val emerald">${formatINR(g.totalReceived)}</span>
+                <span class="hero-kpi-meta">Across all sites</span>
+              </div>
+              <div class="hero-kpi">
+                <span class="hero-kpi-label">Total Expenses</span>
+                <span class="hero-kpi-val coral">${formatINR(g.totalExpenses)}</span>
+                <span class="hero-kpi-meta">Material, labor &amp; subcontracts</span>
+              </div>
+              <div class="hero-kpi">
+                <span class="hero-kpi-label">Pending from Clients</span>
+                <span class="hero-kpi-val gold">${formatINR(g.totalPending)}</span>
+                <span class="hero-kpi-meta">Net Billable: ${formatINR(g.totalNetBillable)}</span>
+              </div>
+            `}
+          </div>
+
+          <div class="dash-compare-bar">
+            ${isMonth ? `
+              <span><strong>Lifetime Totals:</strong> In <strong>${formatINR(g.totalReceived)}</strong> &bull; Out <strong>${formatINR(g.totalExpenses)}</strong> &bull; Net Profit <strong>${formatINR(g.netProfit)}</strong></span>
+              <span>Client Pending: <strong>${formatINR(g.totalPending)}</strong></span>
+            ` : `
+              <span><strong>This Month (${escapeHTML(g.monthYM)}):</strong> ${g.monthRunningSitesCount} Running &bull; In <strong>${formatINR(g.monthReceived)}</strong> &bull; Out <strong>${formatINR(g.monthExpenses)}</strong> &bull; Net <strong>${formatINR(g.monthNet)}</strong></span>
+              <span>Deductions: <strong>${formatINR(g.totalDeductions)}</strong></span>
+            `}
           </div>
         </section>
 
@@ -3183,6 +3402,9 @@
     function renderSiteCard(site) {
       const s = getSiteStats(site);
       const statusClass = 'status-' + String(site.status || '').replace(/[^a-zA-Z0-9_-]/g, '');
+      const budgetBadge = s.budgetState === 'over'
+        ? `<span class="budget-pill over">Over Budget (${s.budgetPct}%)</span>`
+        : (s.budgetState === 'warn' ? `<span class="budget-pill warn">${s.budgetPct}% Budget</span>` : '');
       return `
         <div class="site-card" onclick="navigate('siteDetail', ${escAttrJson(site.id)})">
           <div class="site-card-top">
@@ -3190,6 +3412,7 @@
               <div class="site-name">
                 ${escapeHTML(site.name)}
                 ${s.hasAdjustments ? `<span class="badge-adjusted">Adjusted</span>` : ''}
+                ${budgetBadge}
               </div>
               <div class="site-client">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
@@ -3209,13 +3432,18 @@
               <strong class="text-forest">${formatINR(s.netBillable)}</strong>
             </div>
             <div class="site-metric-item">
-              <span>Received</span>
+              <span>Received (Life)</span>
               <strong class="text-emerald">${formatINR(s.received)}</strong>
             </div>
             <div class="site-metric-item">
               <span>Pending</span>
               <strong class="text-amber">${s.overpaid > 0 ? `Overpaid ${formatINR(s.overpaid)}` : formatINR(s.pending)}</strong>
             </div>
+          </div>
+
+          <div class="site-month-row">
+            <span>This Month: <strong class="text-emerald">In ${formatINR(s.monthReceived)}</strong> &bull; <strong class="text-terracotta">Out ${formatINR(s.monthExpenses)}</strong></span>
+            ${s.budget > 0 ? `<span>Budget: <strong>${formatINR(s.budget)}</strong></span>` : `<span class="${s.monthNet >= 0 ? 'text-emerald' : 'text-terracotta'}" style="font-weight:700;">Net ${formatINR(s.monthNet)}</span>`}
           </div>
 
           <div class="progress-wrap">
@@ -3229,7 +3457,7 @@
           </div>
 
           <div class="site-footer-row">
-            <span class="text-muted">Actual Profit: <strong class="${s.actualProfit >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(s.actualProfit)}</strong></span>
+            <span class="text-muted">Lifetime Profit: <strong class="${s.actualProfit >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(s.actualProfit)}</strong></span>
             <span style="color: var(--emerald-deep); font-weight: 700;">Open Site &rarr;</span>
           </div>
         </div>
@@ -3239,6 +3467,7 @@
     function renderTxItem(tx, showSiteName = true) {
       const site = getSiteById(tx.siteId);
       const isPay = tx.type === 'payment';
+      const src = getTxSourceInfo(tx);
       return `
         <div class="tx-item">
           <div class="tx-left">
@@ -3252,6 +3481,7 @@
               <div class="tx-title-row">
                 <span class="tx-category">${escapeHTML(tx.category)}</span>
                 <span class="tx-badge">${escapeHTML(tx.paymentMode)}</span>
+                ${src ? `<span class="tx-source-badge ${src.cls}">${escapeHTML(src.label)}</span>` : ''}
               </div>
               <div class="tx-meta">
                 <span>${escapeHTML(formatDate(tx.date))}</span>
@@ -3396,9 +3626,14 @@
               <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
                 <h2 style="font-size:1.28rem; font-weight:800; color:var(--emerald-deep);">${escapeHTML(site.name)}</h2>
                 <span class="status-pill ${statusClass}">${escapeHTML(site.status)}</span>
+                ${s.budgetState === 'over' ? `<span class="budget-pill over">Over Budget (${s.budgetPct}%)</span>` : (s.budgetState === 'warn' ? `<span class="budget-pill warn">${s.budgetPct}% of Budget Used</span>` : '')}
               </div>
               <div style="margin-top:6px; font-size:0.88rem; color:var(--text-secondary);">
                 <strong>Client:</strong> ${escapeHTML(site.clientName)} &nbsp;&bull;&nbsp; <strong>Address:</strong> ${escapeHTML(site.address)}
+                ${s.budget > 0 ? ` &nbsp;&bull;&nbsp; <strong>Expense Budget:</strong> ${formatINR(s.budget)} (${s.budgetPct}%)` : ''}
+              </div>
+              <div style="margin-top:6px; font-size:0.8rem; color:var(--text-secondary);">
+                <strong>This Month:</strong> <span class="text-emerald">In ${formatINR(s.monthReceived)}</span> &bull; <span class="text-terracotta">Out ${formatINR(s.monthExpenses)}</span> &bull; <strong>Month Net: ${formatINR(s.monthNet)}</strong>
               </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -3708,9 +3943,19 @@
         .map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)} (${escapeHTML(s.clientName)})</option>`)
         .join('');
 
+      const srcWarnEl = document.getElementById('txSourceWarn');
       if (txId) {
         const tx = state.db.transactions.find(t => t.id === txId);
         if (!tx) return;
+        const src = getTxSourceInfo(tx);
+        if (srcWarnEl) {
+          if (src) {
+            srcWarnEl.textContent = `⚠️ Imported (${src.label}): editing here only updates SiteLedger and does not sync back to ${src.key === 'hajiri' ? 'Hajiri' : 'Andheri Doors'}.`;
+            srcWarnEl.style.display = 'block';
+          } else {
+            srcWarnEl.style.display = 'none';
+          }
+        }
         document.getElementById('txModalTitle').textContent = 'Edit Entry';
         document.getElementById('txId').value = tx.id;
         setTxType(tx.type);
@@ -3734,6 +3979,7 @@
         setTxMode(PAYMENT_MODES.includes(tx.paymentMode) ? tx.paymentMode : 'Cash');
         document.getElementById('txNote').value = tx.note || '';
       } else {
+        if (srcWarnEl) srcWarnEl.style.display = 'none';
         document.getElementById('txModalTitle').textContent = 'Add Daily Entry';
         document.getElementById('txId').value = '';
         setTxType(preType);
@@ -3809,15 +4055,21 @@
         showToast(payload.type === 'payment' ? 'Client payment saved.' : 'Expense saved.');
       }
 
+      if (payload.type === 'expense') checkSiteBudgetAlerts(siteId);
       saveDB();
       closeModal('txModal');
       render();
     }
 
     function confirmDeleteTx(txId) {
+      const tx = state.db.transactions.find(t => t.id === txId);
+      const src = getTxSourceInfo(tx);
+      const msg = src
+        ? `This entry is tagged "${src.label}". Deleting it here only removes it from SiteLedger (it stays in the source app).`
+        : 'This entry will be permanently removed from your ledger.';
       openConfirm(
-        'Delete Transaction?',
-        'This entry will be permanently removed from your ledger.',
+        src ? `Delete "${src.label}" Entry?` : 'Delete Transaction?',
+        msg,
         () => {
           state.db.transactions = state.db.transactions.filter(t => t.id !== txId);
           saveDB();
@@ -3905,6 +4157,7 @@
         document.getElementById('siteAddress').value = site.address;
         document.getElementById('siteQuote').value = site.quotation;
         document.getElementById('siteStatus').value = site.status;
+        document.getElementById('siteBudget').value = Number(site.budget) > 0 ? site.budget : '';
       } else {
         document.getElementById('siteModalTitle').textContent = 'Add New Site';
         document.getElementById('siteId').value = '';
@@ -3913,6 +4166,7 @@
         document.getElementById('siteAddress').value = '';
         document.getElementById('siteQuote').value = '';
         document.getElementById('siteStatus').value = 'Active';
+        document.getElementById('siteBudget').value = '';
       }
       openModal('siteModal');
     }
@@ -3924,8 +4178,11 @@
       const clientName = document.getElementById('siteClient').value.trim();
       const address = document.getElementById('siteAddress').value.trim();
       const quotation = parseFloat(document.getElementById('siteQuote').value);
+      const rawBudget = document.getElementById('siteBudget').value.trim();
+      const budget = rawBudget === '' ? 0 : parseFloat(rawBudget);
       if (!name || !clientName || !address) { showToast('Fill site name, client, and address.'); return; }
       if (!Number.isFinite(quotation) || quotation < 0) { showToast('Enter a valid quotation amount.'); return; }
+      if (!Number.isFinite(budget) || budget < 0) { showToast('Enter a valid budget limit or leave blank.'); return; }
 
       const payload = {
         id: id || generateId('site'),
@@ -3933,6 +4190,7 @@
         clientName: clientName,
         address: address,
         quotation: quotation,
+        budget: budget,
         status: document.getElementById('siteStatus').value,
         createdAt: todayISO()
       };
@@ -3953,6 +4211,7 @@
         showToast('New site created.');
       }
 
+      checkSiteBudgetAlerts(payload.id);
       saveDB();
       closeModal('siteModal');
       render();
