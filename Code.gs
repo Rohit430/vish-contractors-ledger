@@ -312,6 +312,21 @@ function doPost(e) {
       return jsonResponse_(saveSlPushSub_(ss, body));
     }
 
+    if (body && body.action === 'testPush') {
+      var props = PropertiesService.getScriptProperties();
+      var secret = String(props.getProperty('PUSH_RELAY_SECRET') || PUSH_RELAY_SECRET || '').trim();
+      if (secret && String(body.secret || '') !== secret) {
+        return jsonResponse_({ status: 'error', message: 'Unauthorized' });
+      }
+      var res = dispatchSlPush_(
+        ss,
+        body.title || 'Vish Contractors — SiteLedger Alert',
+        body.body || 'Sample test notification: SiteLedger background alerts are active.',
+        'sl-sample-' + Date.now()
+      );
+      return jsonResponse_({ status: 'ok', result: res });
+    }
+
     if (body && body.action === 'restore') {
       if (body.slot !== 'old' && body.slot !== 'oldOld') {
         return jsonResponse_({ status: 'error', message: 'Invalid restore slot' });
@@ -411,15 +426,15 @@ function dispatchSlPush_(ss, title, body, tag) {
       });
     } catch (_) {}
   }
-  if (!relayUrl) return;
+  if (!relayUrl) return { ok: false, error: 'Missing PUSH_RELAY_URL', totalSubs: 0 };
   var sheet = ss.getSheetByName('PushSubs');
-  if (!sheet || sheet.getLastRow() <= 1) return;
+  if (!sheet || sheet.getLastRow() <= 1) return { ok: true, totalSubs: 0, sent: 0 };
   var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues();
   var subs = [];
   rows.forEach(function(r) { if (r[3]) { try { subs.push(JSON.parse(r[3])); } catch (_) {} } });
-  if (subs.length === 0) return;
+  if (subs.length === 0) return { ok: true, totalSubs: 0, sent: 0 };
   try {
-    UrlFetchApp.fetch(relayUrl, {
+    var resp = UrlFetchApp.fetch(relayUrl, {
       method: 'post',
       contentType: 'application/json',
       headers: relaySecret ? { 'X-Relay-Secret': relaySecret } : {},
@@ -429,5 +444,24 @@ function dispatchSlPush_(ss, title, body, tag) {
       }),
       muteHttpExceptions: true
     });
-  } catch (_) {}
+    var code = resp.getResponseCode();
+    var text = resp.getContentText();
+    var parsed = null;
+    try { parsed = JSON.parse(text); } catch (_) {}
+    return { ok: code >= 200 && code < 300, totalSubs: subs.length, relayStatus: code, relay: parsed || text };
+  } catch (err) {
+    return { ok: false, totalSubs: subs.length, error: String(err) };
+  }
+}
+
+function sendSampleNotification() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var res = dispatchSlPush_(
+    ss,
+    'Vish Contractors — SiteLedger Alert',
+    'Sample test notification: SiteLedger background alerts are active.',
+    'sl-sample-' + Date.now()
+  );
+  Logger.log(JSON.stringify(res));
+  return res;
 }
