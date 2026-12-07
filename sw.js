@@ -1,4 +1,5 @@
-const CACHE_NAME = 'vish-site-ledger-v3';
+const CACHE_NAME = 'vish-site-ledger-v4';
+const META_CACHE = 'sl-notif-meta-v1';
 const APP_SHELL = [
   './',
   './index.html',
@@ -20,7 +21,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== META_CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -73,4 +74,68 @@ self.addEventListener('fetch', (event) => {
       return cached || networkFetch;
     })
   );
+});
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (e) {
+    data = { body: event.data ? event.data.text() : '' };
+  }
+  const title = data.title || 'Vish Contractors — SiteLedger';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || 'New business update available.',
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
+      tag: data.tag || 'sl-push',
+      renotify: true,
+      data: { url: data.url || './' }
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || './';
+  event.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if (client.url.indexOf('/vish-contractors-ledger') !== -1 || client.url.indexOf(self.registration.scope) === 0) {
+          if ('focus' in client) return client.focus();
+        }
+      }
+      if (clients.openWindow) return clients.openWindow(targetUrl);
+    })
+  );
+});
+
+self.addEventListener('periodicsync', (event) => {
+  if (event.tag !== 'sl-bg-sync') return;
+  event.waitUntil((async () => {
+    try {
+      const mCache = await caches.open(META_CACHE);
+      const mRes = await mCache.match('./_notif_meta.json');
+      if (!mRes) return;
+      const meta = await mRes.json();
+      if (!meta || !meta.hajiriUrl) return;
+      const res = await fetch(meta.hajiriUrl + (meta.hajiriUrl.includes('?') ? '&' : '?') + '_t=' + Date.now(), { cache: 'no-store' });
+      if (!res.ok) return;
+      const hj = await res.json();
+      const workers = Array.isArray(hj && hj.workers) ? hj.workers : [];
+      let pend = 0;
+      workers.forEach((w) => { pend += Object.keys((w && w.pendingAttendance) || {}).length; });
+      if (pend > (meta.lastPendingCount || 0)) {
+        meta.lastPendingCount = pend;
+        await mCache.put('./_notif_meta.json', new Response(JSON.stringify(meta)));
+        await self.registration.showNotification('SiteLedger: New Hajiri Approval', {
+          body: `${pend} worker attendance request(s) waiting in Hajiri.`,
+          icon: './icons/icon-192.png',
+          badge: './icons/icon-192.png',
+          tag: 'sl-hj-pending',
+          renotify: true,
+          data: { url: './' }
+        });
+      }
+    } catch (_) {}
+  })());
 });

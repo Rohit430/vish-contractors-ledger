@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-07-03" />
+  <meta name="app-build" content="2026-12-07-04" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1491,6 +1491,10 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         <span>Install App</span>
       </button>
+      <button type="button" id="slAlertsBtn" class="install-pill-btn" onclick="openAlertsModal()" title="Business Notifications">
+        <span>🔔</span><span id="slAlertStatusLabel">Alerts</span>
+        <span id="slAlertBadge" style="display:none;background:var(--terracotta);color:#fff;border-radius:999px;padding:1px 6px;font-size:0.68rem;font-weight:800;">0</span>
+      </button>
       <button type="button" class="install-pill-btn" onclick="openBackupModal()" title="3-Version DB Backups">
         <span>🛡️ Backups</span>
       </button>
@@ -1750,6 +1754,35 @@
       </div>
       <div class="modal-footer">
         <button type="button" class="btn-secondary" onclick="closeModal('backupModal')">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: BUSINESS NOTIFICATIONS & OS ALERTS -->
+  <div id="alertsModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('alertsModal')">
+    <div class="modal-box" style="max-width: 460px;">
+      <div class="modal-header">
+        <h2>🔔 Notifications &amp; Live Alerts</h2>
+        <button class="icon-btn" onclick="closeModal('alertsModal')" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border-radius:10px; background:var(--emerald-tint); border:1px solid var(--emerald-border); flex-wrap:wrap;">
+          <div>
+            <div id="slNotifPermLabel" style="font-size:0.84rem; font-weight:700; color:var(--emerald-deep);">Alerts Status</div>
+            <div style="font-size:0.74rem; color:var(--text-secondary);">Hajiri approvals, advances, Andheri &amp; Ledger changes</div>
+          </div>
+          <button type="button" id="slNotifEnableBtn" class="btn-primary" style="padding:7px 12px; font-size:0.78rem;" onclick="enableSiteLedgerAlerts()">🔔 Enable OS Alerts</button>
+        </div>
+        <div style="display:flex; align-items:center; justify-content:space-between;">
+          <span style="font-size:0.78rem; font-weight:700; color:var(--text-secondary);">Recent Activity Alerts</span>
+          <button type="button" class="btn-secondary" style="padding:4px 9px; font-size:0.72rem;" onclick="clearSlAlerts()">Clear Log</button>
+        </div>
+        <div id="slAlertsList" style="display:flex; flex-direction:column; gap:8px; max-height:280px; overflow-y:auto;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn-secondary" onclick="closeModal('alertsModal')">Close</button>
       </div>
     </div>
   </div>
@@ -2030,8 +2063,217 @@
       } catch (_) {}
     }
 
+    const SL_ALERTS_KEY = 'vish_ledger_alerts_v1';
+    const SL_VAPID_PUBLIC_KEY = '';
+    let _slHasDbBaseline = false;
+    let _slHasExtBaseline = false;
+
+    function getSlNotifPerm() {
+      return ('Notification' in window) ? Notification.permission : 'unsupported';
+    }
+
+    function loadSlAlerts() {
+      try {
+        const raw = localStorage.getItem(SL_ALERTS_KEY);
+        if (raw) {
+          const arr = JSON.parse(raw);
+          if (Array.isArray(arr)) return arr;
+        }
+      } catch (_) {}
+      return [];
+    }
+
+    function saveSlAlerts(list) {
+      try { localStorage.setItem(SL_ALERTS_KEY, JSON.stringify(list.slice(0, 30))); } catch (_) {}
+    }
+
+    function updateSlAlertBadge() {
+      const badge = document.getElementById('slAlertBadge');
+      const lbl = document.getElementById('slAlertStatusLabel');
+      const unread = loadSlAlerts().filter(a => !a.read).length;
+      if (badge) {
+        badge.textContent = unread;
+        badge.style.display = unread > 0 ? 'inline-block' : 'none';
+      }
+      if (lbl) {
+        lbl.textContent = getSlNotifPerm() === 'granted' ? 'Alerts On' : 'Alerts';
+      }
+    }
+
+    async function showSlOSNotification(title, body, tag) {
+      if (getSlNotifPerm() !== 'granted') return;
+      const opts = {
+        body: body || '',
+        icon: './icons/icon-192.png',
+        badge: './icons/icon-192.png',
+        tag: tag || 'sl-alert',
+        renotify: true,
+        data: { url: './' }
+      };
+      try {
+        if (_swReg && _swReg.showNotification) {
+          await _swReg.showNotification(title, opts);
+          return;
+        }
+        if ('serviceWorker' in navigator) {
+          const reg = await navigator.serviceWorker.ready;
+          if (reg && reg.showNotification) {
+            await reg.showNotification(title, opts);
+            return;
+          }
+        }
+        new Notification(title, opts);
+      } catch (_) {}
+    }
+
+    function pushSlAlert(title, body, tag) {
+      const list = loadSlAlerts();
+      list.unshift({
+        id: generateId('al'),
+        title: title,
+        body: body,
+        at: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
+        read: false
+      });
+      saveSlAlerts(list);
+      updateSlAlertBadge();
+      showSlOSNotification(title, body, tag);
+    }
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = atob(base64);
+      const out = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; i++) out[i] = rawData.charCodeAt(i);
+      return out;
+    }
+
+    async function syncSlNotifMetaToSw() {
+      try {
+        const workers = (state.ext.hajiri && Array.isArray(state.ext.hajiri.workers)) ? state.ext.hajiri.workers : [];
+        let pendCount = 0;
+        workers.forEach(w => { pendCount += Object.keys((w && w.pendingAttendance) || {}).length; });
+        const meta = { hajiriUrl: HAJIRI_API_URL, andheriUrl: ANDHERI_API_URL, lastPendingCount: pendCount };
+        if ('caches' in window) {
+          const cache = await caches.open('sl-notif-meta-v1');
+          await cache.put('./_notif_meta.json', new Response(JSON.stringify(meta), { headers: { 'Content-Type': 'application/json' } }));
+        }
+        if (getSlNotifPerm() === 'granted') {
+          const reg = _swReg || (('serviceWorker' in navigator) ? await navigator.serviceWorker.ready.catch(() => null) : null);
+          if (reg && 'periodicSync' in reg) {
+            try { await reg.periodicSync.register('sl-bg-sync', { minInterval: 6 * 60 * 60 * 1000 }); } catch (_) {}
+          }
+          if (SL_VAPID_PUBLIC_KEY && reg && reg.pushManager) {
+            try {
+              let sub = await reg.pushManager.getSubscription();
+              if (!sub) {
+                sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(SL_VAPID_PUBLIC_KEY) });
+              }
+              if (sub && navigator.onLine) {
+                fetchWithTimeout(SHEETS_API_URL, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                  body: JSON.stringify({ action: 'subscribePush', role: 'owner', workerId: 'ledger', subscription: sub.toJSON() })
+                }, 10000).catch(() => {});
+              }
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+      updateSlAlertBadge();
+    }
+
+    async function enableSiteLedgerAlerts() {
+      const perm = getSlNotifPerm();
+      if (perm === 'unsupported') { showToast('Browser does not support notifications.'); return; }
+      if (perm === 'denied') { showToast('Please allow Notifications in browser Site Settings.'); return; }
+      let nextPerm = perm;
+      if (perm === 'default') {
+        try { nextPerm = await Notification.requestPermission(); } catch (_) { nextPerm = 'denied'; }
+      }
+      if (nextPerm === 'granted') {
+        await syncSlNotifMetaToSw();
+        await showSlOSNotification('SiteLedger Alerts Active', 'You will get alerts for Hajiri approvals, advances & Andheri updates.', 'sl-alerts-test');
+        renderAlertsModalBody();
+        showToast('Notifications enabled!');
+      } else {
+        showToast('Notification permission denied.');
+        renderAlertsModalBody();
+      }
+    }
+
+    function openAlertsModal() {
+      const list = loadSlAlerts().map(a => Object.assign({}, a, { read: true }));
+      saveSlAlerts(list);
+      updateSlAlertBadge();
+      renderAlertsModalBody();
+      openModal('alertsModal');
+    }
+
+    function clearSlAlerts() {
+      saveSlAlerts([]);
+      updateSlAlertBadge();
+      renderAlertsModalBody();
+    }
+
+    function renderAlertsModalBody() {
+      const permLbl = document.getElementById('slNotifPermLabel');
+      const btn = document.getElementById('slNotifEnableBtn');
+      const listEl = document.getElementById('slAlertsList');
+      const perm = getSlNotifPerm();
+      if (permLbl) {
+        permLbl.textContent = perm === 'granted' ? 'Notifications Enabled (OS + Background)' : (perm === 'denied' ? 'Blocked in Browser Settings' : 'Notifications Not Enabled Yet');
+      }
+      if (btn) {
+        btn.textContent = perm === 'granted' ? '🔔 Send Test Alert' : '🔔 Enable OS Alerts';
+      }
+      if (!listEl) return;
+      const list = loadSlAlerts();
+      if (list.length === 0) {
+        listEl.innerHTML = '<div style="font-size:0.8rem; color:var(--text-muted); padding:14px; text-align:center;">No alerts recorded yet. Remote Hajiri, Andheri &amp; Ledger updates appear here.</div>';
+        return;
+      }
+      listEl.innerHTML = list.map(a => `
+        <div style="padding:9px 11px; border-radius:9px; background:var(--bg-subtle); border:1px solid var(--border-sage);">
+          <div style="display:flex; justify-content:space-between; gap:8px;">
+            <strong style="font-size:0.8rem; color:var(--text-primary);">${escapeHTML(a.title)}</strong>
+            <span style="font-size:0.68rem; color:var(--text-muted); white-space:nowrap;">${escapeHTML(a.at)}</span>
+          </div>
+          <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">${escapeHTML(a.body)}</div>
+        </div>
+      `).join('');
+    }
+
+    function countHajiriSignals(hjObj) {
+      const workers = (hjObj && Array.isArray(hjObj.workers)) ? hjObj.workers : [];
+      let pending = 0, advances = 0;
+      workers.forEach(w => {
+        pending += Object.keys((w && w.pendingAttendance) || {}).length;
+        advances += Array.isArray(w && w.advances) ? w.advances.length : 0;
+      });
+      return { pending, advances };
+    }
+
+    function countAndheriSignals(andheriWrapper) {
+      const st = andheriWrapper && andheriWrapper.state;
+      if (!st || !st.floors) return { done: 0, payments: 0 };
+      let done = 0;
+      for (let f = 1; f <= 22; f++) {
+        const fl = st.floors[f];
+        if (!fl || !fl.flats) continue;
+        for (let n = 1; n <= 6; n++) {
+          const doors = (fl.flats[n] && fl.flats[n].doors) || [];
+          doors.forEach(d => { if (d && (d.done === true || (d.hung && d.handle && d.lock && d.stopper))) done++; });
+        }
+      }
+      return { done, payments: Array.isArray(st.payments) ? st.payments.length : 0 };
+    }
+
     async function fetchExternalBusinessData(showToastOnDone) {
       if (!navigator.onLine) return;
+      const prevHj = countHajiriSignals(state.ext.hajiri);
+      const prevAnd = countAndheriSignals(state.ext.andheri);
       let changed = false;
       const jobs = [
         (async () => {
@@ -2043,8 +2285,10 @@
             if (!txt || txt.trim().startsWith('<')) return;
             const data = JSON.parse(txt);
             if (data && Array.isArray(data.workers)) {
-              const snap = Object.assign({}, data, { _fetchedAt: new Date().toISOString() });
-              if (JSON.stringify(state.ext.hajiri) !== JSON.stringify(snap)) {
+              const prevCore = state.ext.hajiri ? Object.assign({}, state.ext.hajiri, { _fetchedAt: '' }) : null;
+              const nextCore = Object.assign({}, data, { _fetchedAt: '' });
+              if (JSON.stringify(prevCore) !== JSON.stringify(nextCore)) {
+                const snap = Object.assign({}, data, { _fetchedAt: new Date().toISOString() });
                 state.ext.hajiri = snap;
                 try { localStorage.setItem(HAJIRI_CACHE_KEY, JSON.stringify(snap)); } catch (_) {}
                 changed = true;
@@ -2062,8 +2306,10 @@
             const json = JSON.parse(txt);
             const rawState = (json && json.state) ? json.state : json;
             if (rawState && rawState.floors) {
-              const snap = { state: rawState, _fetchedAt: new Date().toISOString() };
-              if (JSON.stringify(state.ext.andheri) !== JSON.stringify(snap)) {
+              const prevCore = state.ext.andheri && state.ext.andheri.state ? JSON.stringify(state.ext.andheri.state) : '';
+              const nextCore = JSON.stringify(rawState);
+              if (prevCore !== nextCore) {
+                const snap = { state: rawState, _fetchedAt: new Date().toISOString() };
                 state.ext.andheri = snap;
                 try { localStorage.setItem(ANDHERI_CACHE_KEY, JSON.stringify(snap)); } catch (_) {}
                 changed = true;
@@ -2073,8 +2319,27 @@
         })()
       ];
       await Promise.all(jobs);
-      if (changed && !isLedgerBusyEditing()) {
-        render();
+      if (changed) {
+        if (_slHasExtBaseline) {
+          const nextHj = countHajiriSignals(state.ext.hajiri);
+          const nextAnd = countAndheriSignals(state.ext.andheri);
+          if (nextHj.pending > prevHj.pending) {
+            pushSlAlert('Hajiri Approval Request', `${nextHj.pending} attendance request(s) waiting in Hajiri.`, 'sl-hj-pend');
+          }
+          if (nextHj.advances > prevHj.advances) {
+            pushSlAlert('New Hajiri Advance (Liya)', `${nextHj.advances - prevHj.advances} new advance entry recorded in Hajiri.`, 'sl-hj-adv');
+          }
+          if (nextAnd.done !== prevAnd.done) {
+            pushSlAlert('Andheri Doors Progress', `Doors updated: ${nextAnd.done} completed.`, 'sl-and-doors');
+          } else if (nextAnd.payments > prevAnd.payments) {
+            pushSlAlert('Andheri Payment Logged', 'A new subcontractor payment was logged in Andheri Doors.', 'sl-and-pay');
+          }
+        }
+        _slHasExtBaseline = true;
+        syncSlNotifMetaToSw();
+        if (!isLedgerBusyEditing()) render();
+      } else {
+        _slHasExtBaseline = true;
       }
       if (showToastOnDone) {
         showToast('Refreshed Hajiri & Andheri live data.');
@@ -2396,6 +2661,9 @@
           const nextSnap = JSON.stringify(nextDb);
           setOfflineIndicator(false);
           if (nextSnap !== _lastDbSnap) {
+            if (_slHasDbBaseline && isSilent) {
+              pushSlAlert('SiteLedger Updated', `${nextDb.sites.length} sites • ${nextDb.transactions.length} ledger entries`, 'sl-remote-sync');
+            }
             state.db = nextDb;
             _lastDbSnap = nextSnap;
             recordTwoStageBackup(nextDb);
@@ -2406,6 +2674,7 @@
               render();
             }
           }
+          _slHasDbBaseline = true;
         } else {
           throw new Error((json && json.message) || 'Invalid Sheets response');
         }
@@ -3865,9 +4134,11 @@
         navigator.serviceWorker.register('./sw.js').then((reg) => {
           _swReg = reg;
           reg.update().catch(() => {});
+          syncSlNotifMetaToSw();
         }).catch(() => {});
       }
       updateInstallButtonUI();
+      updateSlAlertBadge();
       loadDB();
       hydrateExternalCaches();
       setOfflineIndicator(!navigator.onLine);
