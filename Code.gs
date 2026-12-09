@@ -580,7 +580,14 @@ function dispatchSlPush_(ss, title, body, tag, excludeEndpoint) {
       headers: relaySecret ? { 'X-Relay-Secret': relaySecret } : {},
       payload: JSON.stringify({
         subscriptions: subs,
-        payload: { title: title, body: body, tag: tag || 'sl-push', url: 'https://rohit430.github.io/vish-contractors-ledger/' }
+        payload: {
+          title: title,
+          body: body,
+          tag: tag || 'sl-push',
+          url: tag === 'sl-unassigned-site'
+            ? 'https://rohit430.github.io/vish-contractors-ledger/?action=assign'
+            : 'https://rohit430.github.io/vish-contractors-ledger/'
+        }
       }),
       muteHttpExceptions: true
     });
