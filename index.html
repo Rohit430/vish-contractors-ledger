@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-07-08" />
+  <meta name="app-build" content="2026-12-07-09" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -174,7 +174,7 @@
       position: sticky;
       top: 0;
       z-index: 40;
-      height: var(--header-h);
+      min-height: calc(var(--header-h) + env(safe-area-inset-top));
       background:
         var(--noise-svg),
         linear-gradient(135deg, var(--emerald-deep) 0%, var(--emerald-mid) 100%);
@@ -183,7 +183,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 22px;
+      padding: calc(env(safe-area-inset-top) + 4px) 22px 6px;
       color: #F7FAF8;
     }
 
@@ -1492,7 +1492,7 @@
        ========================================================================== */
     .toast-container {
       position: fixed;
-      top: 78px;
+      top: calc(var(--header-h) + env(safe-area-inset-top) + 12px);
       right: 16px;
       left: 16px;
       z-index: 200;
@@ -1535,11 +1535,13 @@
       .desktop-nav-links, .desktop-add-btn { display: none; }
       .mobile-bottom-nav { display: flex; }
       .mobile-fab { display: inline-flex; }
-      .top-nav { padding: 0 10px; gap: 6px; }
+      .top-nav { padding: calc(env(safe-area-inset-top) + 6px) 12px 8px; gap: 6px; }
       .header-right-actions { gap: 5px; flex-shrink: 0; }
-      .brand { min-width: 0; flex: 1; }
+      .brand { min-width: 0; flex: 1; gap: 8px; }
+      .brand-icon { width: 34px; height: 34px; border-radius: 9px; }
       .brand-text { min-width: 0; }
-      .brand-text h1, .brand-text span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .brand-text h1 { font-size: 0.96rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .brand-text span { font-size: 0.66rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .sync-pill, .install-pill-btn { padding: 5px 8px; font-size: 0.7rem; }
       .main-container { padding: 16px 14px calc(130px + env(safe-area-inset-bottom)); }
       .hero-panel { padding: 18px 16px; }
