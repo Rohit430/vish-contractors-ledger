@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-10-02" />
+  <meta name="app-build" content="2026-12-10-03" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -3577,6 +3577,12 @@
        ======================================================================== */
     function getTxSourceInfo(tx) {
       if (!tx) return null;
+      if (tx._extSource === 'hajiri') {
+        return { key: 'hajiri', label: 'From Hajiri', cls: 'hajiri' };
+      }
+      if (tx._extSource === 'andheri') {
+        return { key: 'andheri', label: 'From Andheri', cls: 'andheri' };
+      }
       const note = String(tx.note || '');
       if (/\[HJ:[^\]]+\]/i.test(note) || /^Hajiri Advance\b/i.test(note)) {
         return { key: 'hajiri', label: 'From Hajiri', cls: 'hajiri' };
@@ -3585,6 +3591,118 @@
         return { key: 'andheri', label: 'From Andheri', cls: 'andheri' };
       }
       return null;
+    }
+
+    function normalizeExtPaymentMode(raw) {
+      const m = String(raw || '').trim().toLowerCase();
+      if (m === 'upi') return 'UPI';
+      if (m === 'bank' || m === 'bank transfer') return 'Bank Transfer';
+      if (m === 'cheque') return 'Cheque';
+      return 'Cash';
+    }
+
+    function getLiveSyncedLedgerTransactions() {
+      const out = [];
+      const validSites = new Set((state.db.sites || []).map(s => s.id));
+      const meta = normalizeMeta(state.db.meta);
+
+      const seenHjIds = new Set();
+      const seenAndIds = new Set();
+      (state.db.transactions || []).forEach(t => {
+        const note = String(t && t.note || '');
+        const hjM = note.match(/\[HJ:([^\]]+)\]/i);
+        if (hjM && hjM[1]) seenHjIds.add(String(hjM[1]));
+        const andM = note.match(/\[AND:([^\]]+)\]/i);
+        if (andM && andM[1]) seenAndIds.add(String(andM[1]));
+      });
+
+      const hj = state.ext.hajiri;
+      if (hj && Array.isArray(hj.workers)) {
+        hj.workers.forEach(w => {
+          if (!w || !w.id) return;
+          const wName = String(w.nameEn || w.name || w.nameHi || 'Worker');
+          const defSiteRaw = meta.workerSites[w.id] || '';
+          const defSite = validSites.has(defSiteRaw) ? defSiteRaw : '';
+
+          const monthPrimarySite = {};
+          const att = (w.attendance && typeof w.attendance === 'object') ? w.attendance : {};
+          Object.keys(att).forEach(ymd => {
+            const ov = meta.workerDaySites[w.id + ':' + ymd] || '';
+            const eff = validSites.has(ov) ? ov : defSite;
+            if (!eff) return;
+            const ym = ymd.slice(0, 7);
+            if (!monthPrimarySite[ym]) monthPrimarySite[ym] = {};
+            monthPrimarySite[ym][eff] = (monthPrimarySite[ym][eff] || 0) + 1;
+          });
+
+          const advs = Array.isArray(w.advances) ? w.advances : [];
+          advs.forEach((a, idx) => {
+            if (!a) return;
+            const amt = Number(a.amount || 0);
+            if (!(amt > 0)) return;
+            const aId = a.id ? String(a.id) : (w.id + '_' + idx);
+            if (seenHjIds.has(aId)) return;
+            const dt = String(a.date || todayISO()).slice(0, 10);
+            const dayOv = meta.workerDaySites[w.id + ':' + dt] || '';
+            let targetSite = validSites.has(dayOv) ? dayOv : defSite;
+            if (!targetSite) {
+              const counts = monthPrimarySite[dt.slice(0, 7)];
+              if (counts) {
+                const best = Object.entries(counts).sort((x, y) => y[1] - x[1])[0];
+                if (best && validSites.has(best[0])) targetSite = best[0];
+              }
+            }
+            const extraNote = [a.isSettlement ? 'Final Settlement' : '', a.note ? String(a.note).trim() : ''].filter(Boolean).join(' • ');
+            out.push({
+              id: 'ext_hj_' + w.id + '_' + aId,
+              siteId: targetSite,
+              date: dt,
+              type: 'expense',
+              category: 'Labor',
+              paymentMode: normalizeExtPaymentMode(a.mode),
+              amount: amt,
+              note: `Hajiri Given — ${wName}${extraNote ? ' (' + extraNote + ')' : ''}`,
+              _extSource: 'hajiri',
+              _extWorkerId: w.id
+            });
+          });
+        });
+      }
+
+      const andSt = state.ext.andheri && state.ext.andheri.state;
+      if (andSt && Array.isArray(andSt.payments)) {
+        const andSiteId = resolveAndheriSiteId();
+        const subMap = {};
+        (Array.isArray(andSt.subcontractors) ? andSt.subcontractors : []).forEach(s => {
+          if (s && s.id) subMap[String(s.id)] = s.name || String(s.id);
+        });
+        andSt.payments.forEach((p, idx) => {
+          if (!p) return;
+          const amt = Number(p.amount || 0);
+          if (!(amt > 0)) return;
+          const pId = p.id ? String(p.id) : ('and_' + idx);
+          if (seenAndIds.has(pId)) return;
+          const subName = subMap[String(p.subcontractorId || '')] || p.subName || 'Subcontractor';
+          const noteTxt = p.note ? String(p.note).trim() : '';
+          out.push({
+            id: 'ext_and_' + pId,
+            siteId: validSites.has(andSiteId) ? andSiteId : '',
+            date: String(p.date || todayISO()).slice(0, 10),
+            type: 'expense',
+            category: 'Subcontractor',
+            paymentMode: normalizeExtPaymentMode(p.mode),
+            amount: amt,
+            note: `Subcontractor Paid — ${subName}${noteTxt ? ' (' + noteTxt + ')' : ''}`,
+            _extSource: 'andheri'
+          });
+        });
+      }
+
+      return out;
+    }
+
+    function getAllMergedLedgerTransactions() {
+      return [...(state.db.transactions || []), ...getLiveSyncedLedgerTransactions()];
     }
 
     function checkSiteBudgetAlerts(siteId) {
@@ -3746,7 +3864,7 @@
 
       const modeTotals = {};
       PAYMENT_MODES.forEach(m => modeTotals[m] = { payment: 0, expense: 0 });
-      state.db.transactions.forEach(t => {
+      getAllMergedLedgerTransactions().forEach(t => {
         const m = modeTotals[t.paymentMode] ? t.paymentMode : 'Cash';
         if (t.type === 'payment') modeTotals[m].payment += Number(t.amount || 0);
         else modeTotals[m].expense += Number(t.amount || 0);
@@ -4164,6 +4282,10 @@
       const site = getSiteById(tx.siteId);
       const isPay = tx.type === 'payment';
       const src = getTxSourceInfo(tx);
+      const isExtLive = Boolean(tx && tx._extSource);
+      const extUrl = tx._extSource === 'andheri'
+        ? 'https://rohit430.github.io/andheri-site-doors/'
+        : 'https://rohit430.github.io/vish-contractors-hajiri/';
       return `
         <div class="tx-item">
           <div class="tx-left">
@@ -4181,7 +4303,7 @@
               </div>
               <div class="tx-meta">
                 <span>${escapeHTML(formatDate(tx.date))}</span>
-                ${showSiteName && site ? `<span>&bull; <strong>${escapeHTML(site.name)}</strong></span>` : ''}
+                ${showSiteName && site ? `<span>&bull; <strong>${escapeHTML(site.name)}</strong></span>` : (showSiteName && isExtLive ? `<span style="color:var(--terracotta); font-weight:600;">&bull; Unassigned Site</span>` : '')}
               </div>
               ${tx.note ? `<div class="tx-note">${escapeHTML(tx.note)}</div>` : ''}
             </div>
@@ -4192,12 +4314,19 @@
               ${isPay ? '+' : '-'} ${formatINR(tx.amount)}
             </div>
             <div class="tx-actions">
-              <button class="icon-btn" title="Edit Entry" onclick="event.stopPropagation(); openTxModal(${escAttrJson(tx.id)})">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
-              </button>
-              <button class="icon-btn danger" title="Delete Entry" onclick="event.stopPropagation(); confirmDeleteTx(${escAttrJson(tx.id)})">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
-              </button>
+              ${isExtLive ? `
+                ${!site && tx._extSource === 'hajiri' && tx._extWorkerId ? `
+                  <button type="button" class="btn-secondary" style="padding:4px 8px; font-size:0.74rem;" onclick="event.stopPropagation(); openAssignWorkerSiteModal(${escAttrJson(tx._extWorkerId)})">Assign &rarr;</button>
+                ` : ''}
+                <a class="btn-secondary" style="padding:4px 8px; font-size:0.74rem; text-decoration:none;" href="${extUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation();">Open &#8599;</a>
+              ` : `
+                <button class="icon-btn" title="Edit Entry" onclick="event.stopPropagation(); openTxModal(${escAttrJson(tx.id)})">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"></path><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>
+                </button>
+                <button class="icon-btn danger" title="Delete Entry" onclick="event.stopPropagation(); confirmDeleteTx(${escAttrJson(tx.id)})">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                </button>
+              `}
             </div>
           </div>
         </div>
@@ -4297,6 +4426,11 @@
       const siteTxs = state.db.transactions
         .filter(t => t.siteId === site.id)
         .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+
+      const siteLedgerTxs = [
+        ...siteTxs,
+        ...getLiveSyncedLedgerTransactions().filter(t => t.siteId === site.id)
+      ].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')));
 
       const catTotals = {};
       EXPENSE_CATEGORIES.forEach(c => catTotals[c] = 0);
@@ -4501,17 +4635,17 @@
 
         <!-- Site Transactions Ledger -->
         <div class="section-header">
-          <h3 class="section-title">Site Ledger (${siteTxs.length})</h3>
+          <h3 class="section-title">Site Ledger (${siteLedgerTxs.length})</h3>
         </div>
         <div class="card">
-          ${siteTxs.length === 0 ? `
+          ${siteLedgerTxs.length === 0 ? `
             <div class="empty-state">
               <h3>No Transactions Yet</h3>
               <p>Add an expense or client payment for this site.</p>
             </div>
           ` : `
             <div class="tx-list">
-              ${siteTxs.map(tx => renderTxItem(tx, false)).join('')}
+              ${siteLedgerTxs.map(tx => renderTxItem(tx, false)).join('')}
             </div>
           `}
         </div>
@@ -4523,13 +4657,14 @@
        ------------------------------------------------------------------------ */
     function getFilteredLedgerTransactions() {
       const f = state.ledgerFilters;
-      if (f.siteId !== 'ALL' && !getSiteById(f.siteId)) {
+      if (f.siteId !== 'ALL' && f.siteId !== 'UNASSIGNED' && !getSiteById(f.siteId)) {
         f.siteId = 'ALL';
       }
-      return state.db.transactions
+      return getAllMergedLedgerTransactions()
         .filter(t => {
           const site = getSiteById(t.siteId);
-          const matchSite = f.siteId === 'ALL' || t.siteId === f.siteId;
+          const src = getTxSourceInfo(t);
+          const matchSite = f.siteId === 'ALL' || (f.siteId === 'UNASSIGNED' ? !site : t.siteId === f.siteId);
           const matchType = f.type === 'ALL' || t.type === f.type;
           const matchCat = f.category === 'ALL' || t.category === f.category;
           const matchMode = f.mode === 'ALL' || t.paymentMode === f.mode;
@@ -4538,11 +4673,11 @@
           const matchSearch = !q ||
             (t.note || '').toLowerCase().includes(q) ||
             (t.category || '').toLowerCase().includes(q) ||
-            (site && site.name.toLowerCase().includes(q)) ||
-            (site && site.clientName.toLowerCase().includes(q));
+            (src && src.label.toLowerCase().includes(q)) ||
+            (site ? site.name.toLowerCase().includes(q) || site.clientName.toLowerCase().includes(q) : 'unassigned'.includes(q));
           return matchSite && matchType && matchCat && matchMode && matchMonth && matchSearch;
         })
-        .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')));
     }
 
     function renderLedgerResultsMarkup(filtered) {
@@ -4607,6 +4742,8 @@
         else modeTotals[m].expense += Number(t.amount || 0);
       });
 
+      const hasUnassignedExt = getAllMergedLedgerTransactions().some(t => !getSiteById(t.siteId));
+
       return `
         <div class="section-header">
           <h2 class="section-title" id="ledgerCountTitle">Daily Ledger (${filtered.length})</h2>
@@ -4648,6 +4785,7 @@
           />
           <select class="form-select" onchange="state.ledgerFilters.siteId = this.value; render();">
             <option value="ALL">All Sites</option>
+            ${hasUnassignedExt ? `<option value="UNASSIGNED" ${f.siteId === 'UNASSIGNED' ? 'selected' : ''}>Unassigned Site</option>` : ''}
             ${state.db.sites.map(s => `<option value="${escapeHTML(s.id)}" ${f.siteId === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
           </select>
           <select class="form-select" onchange="state.ledgerFilters.type = this.value; render();">
