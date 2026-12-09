@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-09-10" />
+  <meta name="app-build" content="2026-12-10-01" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2410,13 +2410,14 @@
     }
 
     function isStatefulSlAlertTag(tag) {
-      return Boolean(tag && (tag === 'sl-unassigned-site' || tag === 'sl-hj-pend' || tag.startsWith('sl-budget-')));
+      return Boolean(tag && (tag === 'sl-unassigned-site' || tag === 'sl-and-assign' || tag === 'sl-hj-pend' || tag.startsWith('sl-budget-')));
     }
 
     function doesAlertMatchStatefulTarget(a, tag, title) {
       if (!a) return false;
       if (a.tag && tag) return a.tag === tag;
       if (tag === 'sl-unassigned-site') return a.title === 'Assign Site' || a.title === 'Assign Site Needed (Hajiri)';
+      if (tag === 'sl-and-assign') return a.title && a.title.startsWith('Assign Site •');
       if (tag === 'sl-hj-pend') return a.title === 'Hajiri Approval' || a.title === 'Hajiri Approval Request';
       if (tag && tag.startsWith('sl-budget-')) {
         const sid = tag.slice('sl-budget-'.length);
@@ -2482,6 +2483,7 @@
               if (!sub) {
                 sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlBase64ToUint8Array(SL_VAPID_PUBLIC_KEY) });
               }
+              if (sub && sub.endpoint) window._slPushEndpoint = sub.endpoint;
               if (sub && navigator.onLine) {
                 fetchWithTimeout(SHEETS_API_URL, {
                   method: 'POST',
@@ -2547,7 +2549,17 @@
       if (t === 'sl-hj-pend' || t === 'sl-hj-adv' || (!t && title.startsWith('Hajiri'))) {
         return { label: 'Open Hajiri ↗', kind: 'external', url: 'https://rohit430.github.io/vish-contractors-hajiri/' };
       }
-      if (t === 'sl-and-doors' || t === 'sl-and-pay' || (!t && title.startsWith('Andheri'))) {
+      if (t === 'sl-and-assign' || title.startsWith('Assign Site •')) {
+        const andSiteId = resolveAndheriSiteId();
+        return andSiteId ? { label: 'Open Site →', kind: 'site', siteId: andSiteId } : { label: 'Open Sites →', kind: 'sites' };
+      }
+      if (t === 'sl-and-pay') {
+        const andSiteId = resolveAndheriSiteId();
+        return andSiteId
+          ? { label: 'Open Site →', kind: 'site', siteId: andSiteId }
+          : { label: 'Open Andheri ↗', kind: 'external', url: 'https://rohit430.github.io/andheri-site-doors/' };
+      }
+      if (t === 'sl-and-doors' || (!t && title.startsWith('Andheri'))) {
         return { label: 'Open Andheri ↗', kind: 'external', url: 'https://rohit430.github.io/andheri-site-doors/' };
       }
       if (t === 'sl-remote-sync' || title === 'Ledger Synced' || title === 'SiteLedger Updated') {
@@ -2579,6 +2591,8 @@
         setTimeout(focusPendingAssignTarget, 80);
       } else if (act.kind === 'site' && act.siteId) {
         navigate('siteDetail', act.siteId);
+      } else if (act.kind === 'sites') {
+        navigate('sites');
       } else if (act.kind === 'ledger') {
         navigate('ledger');
       } else if (act.kind === 'external' && act.url) {
@@ -2731,11 +2745,11 @@
         if (nextAnd.done !== prevAnd.done) {
           pushSlAlert('Andheri Doors', `${nextAnd.done} / ${nextAnd.totalDoors} done`, 'sl-and-doors');
         }
-        if (nextAnd.payments > prevAnd.payments) {
-          pushSlAlert('Andheri Payout', 'New payment logged', 'sl-and-pay');
-        }
       }
-      if (andOk || state.ext.andheri) _slHasAndBaseline = true;
+      if (andOk || state.ext.andheri) {
+        _slHasAndBaseline = true;
+        notifyAndheriPayoutsIfNeeded();
+      }
 
       if (hjChanged || andChanged || !hjOk || !andOk) {
         syncSlNotifMetaToSw();
@@ -2929,6 +2943,14 @@
         const alloc = hasHj ? computeHajiriAllocations() : { bySite: {} };
         const andheri = computeAndheriSummary();
         const andSiteId = resolveAndheriSiteId();
+        if (andSiteId) {
+          const nextAndAssign = list.filter(a => !(a && (a.tag === 'sl-and-assign' || (a.title && a.title.startsWith('Assign Site •')))));
+          if (nextAndAssign.length !== list.length) {
+            list = nextAndAssign;
+            changed = true;
+          }
+          closeSlOSNotificationsByTag('sl-and-assign');
+        }
         const activeBudgetSites = new Map();
         state.db.sites.forEach(site => {
           const s = getSiteStats(site, alloc, andheri, andSiteId);
@@ -2979,6 +3001,39 @@
           renderAlertsModalBody();
         }
       }
+    }
+
+    const SL_SEEN_AND_PAYS_KEY = 'vish_sl_seen_and_pays_v1';
+
+    function notifyAndheriPayoutsIfNeeded() {
+      const st = state.ext.andheri && state.ext.andheri.state;
+      if (!st || !Array.isArray(st.payments)) return;
+      const pays = st.payments;
+      const subs = Array.isArray(st.subcontractors) ? st.subcontractors : [];
+      const subNameMap = {};
+      subs.forEach(s => { if (s && s.id) subNameMap[String(s.id)] = s.name || s.id; });
+      const currentIds = pays.map(p => p && p.id ? String(p.id) : '').filter(Boolean);
+      try {
+        const seenRaw = localStorage.getItem(SL_SEEN_AND_PAYS_KEY);
+        if (!seenRaw) {
+          localStorage.setItem(SL_SEEN_AND_PAYS_KEY, JSON.stringify(currentIds));
+          return;
+        }
+        const seenSet = new Set(JSON.parse(seenRaw) || []);
+        const newPays = pays.filter(p => p && p.id && !seenSet.has(String(p.id)));
+        if (newPays.length > 0) {
+          localStorage.setItem(SL_SEEN_AND_PAYS_KEY, JSON.stringify(currentIds));
+          const totalAmt = newPays.reduce((s, p) => s + (Number(p.amount) || 0), 0);
+          const whoList = Array.from(new Set(newPays.map(p => subNameMap[String(p.subcontractorId || '')] || 'Subcontractor'))).join(', ');
+          const andSiteId = resolveAndheriSiteId();
+          const andSite = andSiteId ? getSiteById(andSiteId) : null;
+          if (andSite) {
+            pushSlAlert(`${formatINR(totalAmt)} Paid • ${whoList}`, `Assigned to ${andSite.name}`, 'sl-and-pay');
+          } else {
+            pushSlAlert(`Assign Site • ${formatINR(totalAmt)} Paid`, `${whoList} (Andheri Doors)`, 'sl-and-assign');
+          }
+        }
+      } catch (_) {}
     }
 
     function notifyUnassignedEntriesIfNeeded() {
@@ -3486,7 +3541,8 @@
             sites: state.db.sites,
             transactions: state.db.transactions,
             adjustments: state.db.adjustments,
-            meta: state.db.meta || normalizeMeta(null)
+            meta: state.db.meta || normalizeMeta(null),
+            senderEndpoint: window._slPushEndpoint || ''
           })
         }, 15000);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);

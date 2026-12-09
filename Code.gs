@@ -206,6 +206,18 @@ function writeCache_(jsonStr) {
   }
 }
 
+function resolveAndheriSiteFromDb_(ss, meta) {
+  var sites = readSheet_(ss, 'Sites', SCHEMA.Sites);
+  var targetId = (meta && meta.andheriSiteId) ? String(meta.andheriSiteId) : '';
+  if (targetId) {
+    var exact = sites.filter(function(s) { return String(s.id) === targetId; })[0];
+    if (exact) return exact;
+  }
+  return sites.filter(function(s) {
+    return /andheri/i.test(String(s.name || '') + ' ' + String(s.address || ''));
+  })[0] || null;
+}
+
 function readMetaConfig_(ss) {
   var def = { workerSites: {}, workerDaySites: {}, andheriSiteId: '', andheriClientRates: { main: 800, bedroom: 800, bathroom: 750, frame: 500 } };
   try {
@@ -407,6 +419,38 @@ function doPost(e) {
       return jsonResponse_({ status: 'ok', unassignedCount: unassignedNames.length, push: resH });
     }
 
+    if (body && body.action === 'andheriEvent') {
+      var propsA = PropertiesService.getScriptProperties();
+      var secretA = String(propsA.getProperty('PUSH_RELAY_SECRET') || PUSH_RELAY_SECRET || '').trim();
+      if (secretA && String(body.secret || '') !== secretA) {
+        return jsonResponse_({ status: 'error', message: 'Unauthorized' });
+      }
+      var metaA = readMetaConfig_(ss);
+      var andSite = resolveAndheriSiteFromDb_(ss, metaA);
+      var newPays = Array.isArray(body.newPayments) ? body.newPayments : [];
+      var doneDelta = Number(body.doneDelta) || 0;
+      var nDone = Number(body.nDone) || 0;
+      var resA = null;
+      if (newPays.length > 0) {
+        var totalPayAmt = 0;
+        var namesMap = {};
+        newPays.forEach(function(p) {
+          totalPayAmt += Number(p && p.amount) || 0;
+          if (p && p.subName) namesMap[String(p.subName)] = true;
+        });
+        var who = Object.keys(namesMap).join(', ') || 'Subcontractor';
+        var amtLabel = '₹' + Math.round(totalPayAmt).toLocaleString('en-IN');
+        if (andSite) {
+          resA = dispatchSlPush_(ss, amtLabel + ' Paid • ' + who, 'Assigned to ' + andSite.name, 'sl-and-pay');
+        } else {
+          resA = dispatchSlPush_(ss, 'Assign Site • ' + amtLabel + ' Paid', who + ' (Andheri Doors)', 'sl-and-assign');
+        }
+      } else if (doneDelta > 0) {
+        resA = dispatchSlPush_(ss, 'Andheri Doors', nDone + ' / 652 done' + (andSite ? ' • ' + andSite.name : ''), 'sl-and-doors');
+      }
+      return jsonResponse_({ status: 'ok', assignedSite: andSite ? andSite.name : '', push: resA });
+    }
+
     if (body && body.action === 'restore') {
       if (body.slot !== 'old' && body.slot !== 'oldOld') {
         return jsonResponse_({ status: 'error', message: 'Invalid restore slot' });
@@ -438,6 +482,9 @@ function doPost(e) {
       return jsonResponse_({ status: 'error', message: 'Missing Sites/Transactions/Adjustments payload' });
     }
 
+    var prevForPush = null;
+    var dbForPush = null;
+    var senderEp = (body && body.senderEndpoint) ? String(body.senderEndpoint) : '';
     var dbObj = {
       sites: body.sites,
       transactions: body.transactions,
@@ -464,9 +511,9 @@ function doPost(e) {
           : (amtLabel + ' Expense');
         var siteMatch = (dbForPush.sites || []).filter(function(s) { return s.id === latest.siteId; })[0];
         var siteLabel = siteMatch ? siteMatch.name : 'Site';
-        dispatchSlPush_(ss, kindTitle, siteLabel + ' • ' + (latest.category || 'Entry'), 'sl-tx');
+        dispatchSlPush_(ss, kindTitle, siteLabel + ' • ' + (latest.category || 'Entry'), 'sl-tx', senderEp);
       } else {
-        dispatchSlPush_(ss, 'Ledger Synced', dbForPush.sites.length + ' sites • ' + nextTx + ' entries', 'sl-sync');
+        dispatchSlPush_(ss, 'Ledger Synced', dbForPush.sites.length + ' sites • ' + nextTx + ' entries', 'sl-sync', senderEp);
       }
     } catch (_) {}
   }
@@ -500,7 +547,7 @@ function saveSlPushSub_(ss, body) {
   return { status: 'ok', saved: true };
 }
 
-function dispatchSlPush_(ss, title, body, tag) {
+function dispatchSlPush_(ss, title, body, tag, excludeEndpoint) {
   var props = PropertiesService.getScriptProperties();
   var relayUrl = String(props.getProperty('PUSH_RELAY_URL') || PUSH_RELAY_URL || '').trim();
   var relaySecret = String(props.getProperty('PUSH_RELAY_SECRET') || PUSH_RELAY_SECRET || '').trim();
@@ -520,7 +567,11 @@ function dispatchSlPush_(ss, title, body, tag) {
   if (!sheet || sheet.getLastRow() <= 1) return { ok: true, totalSubs: 0, sent: 0 };
   var rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues();
   var subs = [];
-  rows.forEach(function(r) { if (r[3]) { try { subs.push(JSON.parse(r[3])); } catch (_) {} } });
+  rows.forEach(function(r) {
+    if (!r[3]) return;
+    if (excludeEndpoint && String(r[0] || '') === String(excludeEndpoint)) return;
+    try { subs.push(JSON.parse(r[3])); } catch (_) {}
+  });
   if (subs.length === 0) return { ok: true, totalSubs: 0, sent: 0 };
   try {
     var resp = UrlFetchApp.fetch(relayUrl, {
