@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-09-05" />
+  <meta name="app-build" content="2026-12-09-06" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1588,6 +1588,17 @@
     /* ==========================================================================
        RESPONSIVE BREAKPOINTS
        ========================================================================== */
+    @media (min-width: 1024px) {
+      .top-nav {
+        display: grid;
+        grid-template-columns: 1fr auto 1fr;
+        gap: 12px;
+      }
+      .top-nav .brand { justify-self: start; }
+      .top-nav .desktop-nav-links { justify-self: center; }
+      .top-nav .header-right-actions { justify-self: end; }
+    }
+
     @media (max-width: 960px) {
       .hero-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .mode-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
