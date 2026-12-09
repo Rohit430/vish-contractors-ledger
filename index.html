@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-10-03" />
+  <meta name="app-build" content="2026-12-10-04" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2075,6 +2075,7 @@
       ledgerShowModes: false,
       ledgerFilters: {
         siteId: 'ALL',
+        source: 'ALL',
         type: 'ALL',
         category: 'ALL',
         mode: 'ALL',
@@ -3593,11 +3594,16 @@
       return null;
     }
 
-    function normalizeExtPaymentMode(raw) {
+    function normalizeExtPaymentMode(raw, note) {
       const m = String(raw || '').trim().toLowerCase();
       if (m === 'upi') return 'UPI';
       if (m === 'bank' || m === 'bank transfer') return 'Bank Transfer';
       if (m === 'cheque') return 'Cheque';
+      if (m === 'cash') return 'Cash';
+      const n = String(note || '').trim().toLowerCase();
+      if (/\bupi\b/.test(n)) return 'UPI';
+      if (/\b(bank|neft|imps|rtgs)\b/.test(n)) return 'Bank Transfer';
+      if (/\b(cheque|check)\b/.test(n)) return 'Cheque';
       return 'Cash';
     }
 
@@ -3659,7 +3665,7 @@
               date: dt,
               type: 'expense',
               category: 'Labor',
-              paymentMode: normalizeExtPaymentMode(a.mode),
+              paymentMode: normalizeExtPaymentMode(a.mode, a.note),
               amount: amt,
               note: `Hajiri Given — ${wName}${extraNote ? ' (' + extraNote + ')' : ''}`,
               _extSource: 'hajiri',
@@ -3690,7 +3696,7 @@
             date: String(p.date || todayISO()).slice(0, 10),
             type: 'expense',
             category: 'Subcontractor',
-            paymentMode: normalizeExtPaymentMode(p.mode),
+            paymentMode: normalizeExtPaymentMode(p.mode, p.note),
             amount: amt,
             note: `Subcontractor Paid — ${subName}${noteTxt ? ' (' + noteTxt + ')' : ''}`,
             _extSource: 'andheri'
@@ -4665,6 +4671,8 @@
           const site = getSiteById(t.siteId);
           const src = getTxSourceInfo(t);
           const matchSite = f.siteId === 'ALL' || (f.siteId === 'UNASSIGNED' ? !site : t.siteId === f.siteId);
+          const matchSource = !f.source || f.source === 'ALL'
+            || (f.source === 'manual' ? !src : (src && src.key === f.source));
           const matchType = f.type === 'ALL' || t.type === f.type;
           const matchCat = f.category === 'ALL' || t.category === f.category;
           const matchMode = f.mode === 'ALL' || t.paymentMode === f.mode;
@@ -4675,7 +4683,7 @@
             (t.category || '').toLowerCase().includes(q) ||
             (src && src.label.toLowerCase().includes(q)) ||
             (site ? site.name.toLowerCase().includes(q) || site.clientName.toLowerCase().includes(q) : 'unassigned'.includes(q));
-          return matchSite && matchType && matchCat && matchMode && matchMonth && matchSearch;
+          return matchSite && matchSource && matchType && matchCat && matchMode && matchMonth && matchSearch;
         })
         .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')));
     }
@@ -4748,6 +4756,9 @@
         <div class="section-header">
           <h2 class="section-title" id="ledgerCountTitle">Daily Ledger (${filtered.length})</h2>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="ledgerSyncBtn" class="btn-secondary" onclick="fetchFromSheets(false); fetchExternalBusinessData(true); checkForAppUpdate();">
+              🔄 Sync
+            </button>
             <button type="button" id="ledgerDetailModeBtn" class="${state.ledgerShowModes ? 'btn-primary' : 'btn-secondary'}" onclick="toggleLedgerModes()">
               💳 ${state.ledgerShowModes ? 'Hide Payment Modes' : 'Detail View (Payment Modes)'}
             </button>
@@ -4788,6 +4799,12 @@
             ${hasUnassignedExt ? `<option value="UNASSIGNED" ${f.siteId === 'UNASSIGNED' ? 'selected' : ''}>Unassigned Site</option>` : ''}
             ${state.db.sites.map(s => `<option value="${escapeHTML(s.id)}" ${f.siteId === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
           </select>
+          <select class="form-select" onchange="state.ledgerFilters.source = this.value; render();">
+            <option value="ALL" ${(!f.source || f.source === 'ALL') ? 'selected' : ''}>All Sources</option>
+            <option value="hajiri" ${f.source === 'hajiri' ? 'selected' : ''}>From Hajiri</option>
+            <option value="andheri" ${f.source === 'andheri' ? 'selected' : ''}>From Andheri</option>
+            <option value="manual" ${f.source === 'manual' ? 'selected' : ''}>Manual</option>
+          </select>
           <select class="form-select" onchange="state.ledgerFilters.type = this.value; render();">
             <option value="ALL" ${f.type === 'ALL' ? 'selected' : ''}>All Types</option>
             <option value="payment" ${f.type === 'payment' ? 'selected' : ''}>Client Payment</option>
@@ -4817,7 +4834,7 @@
     }
 
     function resetLedgerFilters() {
-      state.ledgerFilters = { siteId: 'ALL', type: 'ALL', category: 'ALL', mode: 'ALL', month: '', search: '' };
+      state.ledgerFilters = { siteId: 'ALL', source: 'ALL', type: 'ALL', category: 'ALL', mode: 'ALL', month: '', search: '' };
       render();
     }
 
@@ -5375,7 +5392,7 @@
             setTimeout(focusPendingAssignTarget, 80);
           }
         });
-        navigator.serviceWorker.register('./sw.js').then((reg) => {
+        navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then((reg) => {
           _swReg = reg;
           reg.update().catch(() => {});
           syncSlNotifMetaToSw();
