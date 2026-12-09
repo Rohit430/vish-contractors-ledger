@@ -1,9 +1,10 @@
-const CACHE_NAME = 'vish-site-ledger-v8';
+const CACHE_NAME = 'vish-site-ledger-v9';
 const META_CACHE = 'sl-notif-meta-v1';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
+  './icons/logo.png',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',

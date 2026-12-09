@@ -206,6 +206,46 @@ function writeCache_(jsonStr) {
   }
 }
 
+function readMetaConfig_(ss) {
+  var def = { workerSites: {}, workerDaySites: {}, andheriSiteId: '', andheriClientRates: { door: 800, frame: 500 } };
+  try {
+    var sheet = ss.getSheetByName('Config');
+    if (!sheet || sheet.getLastRow() < 1) return def;
+    var rows = sheet.getRange(1, 1, sheet.getLastRow(), 2).getValues();
+    for (var i = 0; i < rows.length; i++) {
+      if (String(rows[i][0]) === 'sl_meta_v1' && rows[i][1]) {
+        var parsed = JSON.parse(String(rows[i][1]));
+        if (parsed && typeof parsed === 'object') {
+          return {
+            workerSites: parsed.workerSites && typeof parsed.workerSites === 'object' ? parsed.workerSites : {},
+            workerDaySites: parsed.workerDaySites && typeof parsed.workerDaySites === 'object' ? parsed.workerDaySites : {},
+            andheriSiteId: String(parsed.andheriSiteId || ''),
+            andheriClientRates: parsed.andheriClientRates && typeof parsed.andheriClientRates === 'object'
+              ? parsed.andheriClientRates
+              : { door: 800, frame: 500 }
+          };
+        }
+      }
+    }
+  } catch (_) {}
+  return def;
+}
+
+function writeMetaConfig_(ss, metaObj) {
+  var sheet = ss.getSheetByName('Config');
+  if (!sheet) {
+    sheet = ss.insertSheet('Config');
+    sheet.setFrozenRows(1);
+  }
+  var clean = metaObj && typeof metaObj === 'object' ? metaObj : {};
+  sheet.clearContents();
+  sheet.getRange(1, 1, 2, 2).setValues([
+    ['Key', 'ValueJSON'],
+    ['sl_meta_v1', JSON.stringify(clean)]
+  ]);
+  sheet.getRange(1, 1, 1, 2).setFontWeight('bold');
+}
+
 function commitWithBackups_(ss, dbObj) {
   var newJson = JSON.stringify(dbObj);
   var currentRaw = readTabJson_(ss, 'Backup_New');
@@ -225,7 +265,8 @@ function commitWithBackups_(ss, dbObj) {
     var existingLive = {
       sites: readSheet_(ss, 'Sites', SCHEMA.Sites),
       transactions: readSheet_(ss, 'Transactions', SCHEMA.Transactions),
-      adjustments: readSheet_(ss, 'Adjustments', SCHEMA.Adjustments)
+      adjustments: readSheet_(ss, 'Adjustments', SCHEMA.Adjustments),
+      meta: readMetaConfig_(ss)
     };
     var existingLiveJson = JSON.stringify(existingLive);
     if (existingLiveJson !== newJson && (existingLive.sites.length > 0 || existingLive.transactions.length > 0)) {
@@ -237,11 +278,13 @@ function commitWithBackups_(ss, dbObj) {
   writeSheet_(ss, 'Sites', SCHEMA.Sites, dbObj.sites);
   writeSheet_(ss, 'Transactions', SCHEMA.Transactions, dbObj.transactions);
   writeSheet_(ss, 'Adjustments', SCHEMA.Adjustments, dbObj.adjustments);
+  if (dbObj.meta) writeMetaConfig_(ss, dbObj.meta);
   writeCache_(JSON.stringify({
     status: 'ok',
     sites: dbObj.sites,
     transactions: dbObj.transactions,
-    adjustments: dbObj.adjustments
+    adjustments: dbObj.adjustments,
+    meta: dbObj.meta || readMetaConfig_(ss)
   }));
   return (prevObj && currentRaw !== newJson) ? prevObj : null;
 }
@@ -279,7 +322,8 @@ function doGet(e) {
       status: 'ok',
       sites: readSheet_(ss, 'Sites', SCHEMA.Sites),
       transactions: readSheet_(ss, 'Transactions', SCHEMA.Transactions),
-      adjustments: readSheet_(ss, 'Adjustments', SCHEMA.Adjustments)
+      adjustments: readSheet_(ss, 'Adjustments', SCHEMA.Adjustments),
+      meta: readMetaConfig_(ss)
     };
     writeCache_(JSON.stringify(payload));
     return jsonResponse_(payload);
@@ -343,7 +387,8 @@ function doPost(e) {
       var cleanDb = {
         sites: Array.isArray(restored.sites) ? restored.sites : [],
         transactions: Array.isArray(restored.transactions) ? restored.transactions : [],
-        adjustments: Array.isArray(restored.adjustments) ? restored.adjustments : []
+        adjustments: Array.isArray(restored.adjustments) ? restored.adjustments : [],
+        meta: (restored.meta && typeof restored.meta === 'object') ? restored.meta : readMetaConfig_(ss)
       };
       commitWithBackups_(ss, cleanDb);
       return jsonResponse_({
@@ -351,7 +396,8 @@ function doPost(e) {
         restored: body.slot,
         sites: cleanDb.sites,
         transactions: cleanDb.transactions,
-        adjustments: cleanDb.adjustments
+        adjustments: cleanDb.adjustments,
+        meta: cleanDb.meta
       });
     }
 
@@ -362,7 +408,8 @@ function doPost(e) {
     var dbObj = {
       sites: body.sites,
       transactions: body.transactions,
-      adjustments: body.adjustments
+      adjustments: body.adjustments,
+      meta: (body.meta && typeof body.meta === 'object') ? body.meta : readMetaConfig_(ss)
     };
     prevForPush = commitWithBackups_(ss, dbObj);
     dbForPush = dbObj;

@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-07-09" />
+  <meta name="app-build" content="2026-12-09-01" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Site Ledger" />
+  <meta name="apple-mobile-web-app-title" content="VishLedger" />
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="apple-touch-icon" sizes="180x180" href="icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
-  <title>Vish Contractors — Furniture Contracting &amp; Site Ledger</title>
+  <title>VishLedger — Vish Contractors</title>
   <style>
     /* ==========================================================================
        DESIGN TOKENS: LUXURY BOTANICAL EMERALD, SAGE TEXTURE & BRUSHED GOLD
@@ -198,13 +198,20 @@
       width: 38px;
       height: 38px;
       flex-shrink: 0;
-      border-radius: 10px;
-      background: linear-gradient(135deg, #D9B45B 0%, #9B7423 100%);
-      color: #0D3B2E;
+      border-radius: 50%;
+      overflow: hidden;
+      border: 1.5px solid rgba(212, 175, 55, 0.72);
+      background: #0F2F24;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+    }
+    .brand-icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
     }
 
     .brand-text h1 {
@@ -508,6 +515,66 @@
     .hero-kpi-meta {
       font-size: 0.74rem;
       color: #B4CEC2;
+    }
+
+    .hero-collections {
+      margin-top: 14px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(255, 255, 255, 0.12);
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+    @media (max-width: 680px) {
+      .hero-collections { grid-template-columns: 1fr; }
+    }
+    .hero-coll-item {
+      background: rgba(255, 255, 255, 0.07);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      border-radius: var(--radius-sm);
+      padding: 8px 11px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .hero-coll-item:hover { background: rgba(255, 255, 255, 0.13); }
+    .hero-coll-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.78rem;
+      margin-bottom: 5px;
+    }
+    .hero-coll-track {
+      width: 100%;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.16);
+      border-radius: var(--radius-full);
+      overflow: hidden;
+    }
+    .hero-coll-fill {
+      height: 100%;
+      border-radius: var(--radius-full);
+      background: linear-gradient(90deg, #5ED29C 0%, #D9B45B 100%);
+    }
+    .worker-assign-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 240px;
+      overflow-y: auto;
+    }
+    .worker-assign-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 7px 10px;
+      border-radius: 9px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-sage);
+      font-size: 0.79rem;
     }
 
     /* ==========================================================================
@@ -1562,14 +1629,10 @@
   <header class="top-nav">
     <div class="brand" onclick="navigate('dashboard')">
       <div class="brand-icon">
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-          <polyline points="9 22 9 12 15 12 15 22"></polyline>
-        </svg>
+        <img src="./icons/logo.png" alt="Vish Contractors" />
       </div>
       <div class="brand-text">
         <h1>Vish Contractors</h1>
-        <span>Furniture Contracting &amp; Site Ledger</span>
       </div>
     </div>
 
@@ -1899,6 +1962,22 @@
     </div>
   </div>
 
+  <!-- MODAL: SPLIT MULTI-SITE HAJIRI WORKER DAYS -->
+  <div id="workerSplitModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('workerSplitModal')">
+    <div class="modal-box" style="max-width: 480px;">
+      <div class="modal-header">
+        <h2 id="splitModalTitle">Split Worker Days by Site</h2>
+        <button class="icon-btn" onclick="closeModal('workerSplitModal')" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <div class="modal-body" id="splitModalBody" style="display:flex; flex-direction:column; gap:10px;"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn-primary" onclick="closeModal('workerSplitModal')">Done</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     /* ========================================================================
        CONSTANTS & APPLICATION STATE
@@ -1937,6 +2016,7 @@
       siteFilterStatus: 'All',
       siteSearch: '',
       dashScope: 'month',
+      ledgerShowModes: false,
       ledgerFilters: {
         siteId: 'ALL',
         type: 'ALL',
@@ -1957,7 +2037,8 @@
       db: {
         sites: [],
         adjustments: [],
-        transactions: []
+        transactions: [],
+        meta: { workerSites: {}, workerDaySites: {}, andheriSiteId: '', andheriClientRates: { door: 800, frame: 500 } }
       },
       ext: {
         hajiri: null,
@@ -2110,7 +2191,8 @@
                 const nextDb = normalizeDB({
                   sites: data.sites || [],
                   transactions: data.transactions || [],
-                  adjustments: data.adjustments || []
+                  adjustments: data.adjustments || [],
+                  meta: data.meta || state.db.meta
                 });
                 state.db = nextDb;
                 _lastDbSnap = JSON.stringify(nextDb);
@@ -2502,11 +2584,215 @@
         syncSlNotifMetaToSw();
         if (!isLedgerBusyEditing()) render();
       }
+      if (hjOk || state.ext.hajiri) notifyUnassignedEntriesIfNeeded();
       if (showToastOnDone) {
         if (hjOk && andOk) showToast('Refreshed Hajiri & Andheri live data.');
         else if (hjOk || andOk) showToast('Partially refreshed (one external feed unavailable).');
         else showToast('Could not reach external feeds — check connection.');
       }
+    }
+
+    function normalizeMeta(rawMeta) {
+      const m = (rawMeta && typeof rawMeta === 'object') ? rawMeta : {};
+      const ws = (m.workerSites && typeof m.workerSites === 'object') ? Object.assign({}, m.workerSites) : {};
+      const wds = (m.workerDaySites && typeof m.workerDaySites === 'object') ? Object.assign({}, m.workerDaySites) : {};
+      const cr = (m.andheriClientRates && typeof m.andheriClientRates === 'object') ? m.andheriClientRates : {};
+      return {
+        workerSites: ws,
+        workerDaySites: wds,
+        andheriSiteId: String(m.andheriSiteId || ''),
+        andheriClientRates: {
+          door: Number(cr.door) > 0 ? Number(cr.door) : 800,
+          frame: Number(cr.frame) > 0 ? Number(cr.frame) : 500
+        }
+      };
+    }
+
+    function resolveAndheriSiteId() {
+      const sites = state.db.sites || [];
+      const explicitId = state.db.meta && state.db.meta.andheriSiteId;
+      if (explicitId && sites.some(s => s.id === explicitId)) return explicitId;
+      if (sites.some(s => s.id === 'site_1796803759181_e2inn')) return 'site_1796803759181_e2inn';
+      const named = sites.find(s => /andheri/i.test(String(s.name || '')));
+      return named ? named.id : '';
+    }
+
+    let _lastUnassignedAlertSig = '';
+    function computeHajiriAllocations() {
+      const hj = state.ext.hajiri;
+      const meta = normalizeMeta(state.db.meta);
+      const validSites = new Set((state.db.sites || []).map(s => s.id));
+      const ymNow = todayISO().slice(0, 7);
+      const bySite = {};
+      const unassignedWorkers = [];
+      const workerDays = {};
+      let totalAutoAssigned = 0;
+      let totalUnassigned = 0;
+
+      if (!hj || !Array.isArray(hj.workers)) {
+        return { bySite, unassignedWorkers, workerDays, totalAutoAssigned, totalUnassigned };
+      }
+
+      const addSiteWage = (siteId, workerName, ymd, amt) => {
+        if (!bySite[siteId]) bySite[siteId] = { total: 0, monthTotal: 0, byWorker: {} };
+        bySite[siteId].total += amt;
+        if (String(ymd || '').startsWith(ymNow)) bySite[siteId].monthTotal += amt;
+        bySite[siteId].byWorker[workerName] = (bySite[siteId].byWorker[workerName] || 0) + amt;
+        totalAutoAssigned += amt;
+      };
+
+      hj.workers.forEach(w => {
+        if (!w || !w.id) return;
+        const wName = String(w.nameEn || w.name || w.nameHi || 'Worker');
+        const rate = Number(w.rate) || 0;
+        const defSiteRaw = meta.workerSites[w.id] || '';
+        const defSite = validSites.has(defSiteRaw) ? defSiteRaw : '';
+        const att = (w.attendance && typeof w.attendance === 'object') ? w.attendance : {};
+        const bhadaMap = (w.dailyBhada && typeof w.dailyBhada === 'object') ? w.dailyBhada : {};
+        const dateSet = new Set([...Object.keys(att), ...Object.keys(bhadaMap)]);
+        const monthPrimaryCount = {};
+        const daysList = [];
+        let wUnassigned = 0;
+        let wTotalEarned = 0;
+
+        dateSet.forEach(ymd => {
+          const code = att[ymd] || '';
+          const mult = (code && HAJIRI_MULT[code] !== undefined) ? HAJIRI_MULT[code] : 0;
+          const bhada = Math.max(0, Number(bhadaMap[ymd]) || 0);
+          const dayAmt = mult * rate + bhada;
+          if (dayAmt <= 0 && !code) return;
+          wTotalEarned += dayAmt;
+          const dayOverrideRaw = meta.workerDaySites[w.id + ':' + ymd] || '';
+          const targetSite = validSites.has(dayOverrideRaw) ? dayOverrideRaw : defSite;
+          daysList.push({ ymd, code, mult, bhada, amt: dayAmt, overrideSiteId: dayOverrideRaw, effectiveSiteId: targetSite });
+          if (dayAmt > 0) {
+            if (targetSite) {
+              addSiteWage(targetSite, wName, ymd, dayAmt);
+              const dYm = ymd.slice(0, 7);
+              if (!monthPrimaryCount[dYm]) monthPrimaryCount[dYm] = {};
+              monthPrimaryCount[dYm][targetSite] = (monthPrimaryCount[dYm][targetSite] || 0) + 1;
+            } else {
+              wUnassigned += dayAmt;
+            }
+          }
+        });
+
+        const extras = (w.extras && typeof w.extras === 'object') ? w.extras : {};
+        Object.keys(extras).forEach(ym => {
+          const m = extras[ym];
+          if (!m) return;
+          const exAmt = (Number(m.lumpBhada) || 0) + (Number(m.trainPass) || 0) + (Number(m.extraAmt) || 0);
+          if (exAmt <= 0) return;
+          wTotalEarned += exAmt;
+          let exSite = defSite;
+          const counts = monthPrimaryCount[ym];
+          if (counts) {
+            const best = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+            if (best && validSites.has(best[0])) exSite = best[0];
+          }
+          if (exSite) {
+            addSiteWage(exSite, wName, ym + '-01', exAmt);
+          } else {
+            wUnassigned += exAmt;
+          }
+        });
+
+        daysList.sort((a, b) => b.ymd.localeCompare(a.ymd));
+        workerDays[w.id] = daysList;
+        if ((!w.isClosed && !defSite) || wUnassigned > 0) {
+          totalUnassigned += wUnassigned;
+          if (!w.isClosed || wUnassigned > 0) {
+            unassignedWorkers.push({ id: w.id, name: wName, unassignedWage: wUnassigned, totalEarned: wTotalEarned, hasDefaultSite: Boolean(defSite) });
+          }
+        }
+      });
+
+      return { bySite, unassignedWorkers, workerDays, totalAutoAssigned, totalUnassigned };
+    }
+
+    function notifyUnassignedEntriesIfNeeded() {
+      const alloc = computeHajiriAllocations();
+      const hj = computeHajiriSummary();
+      const unimp = (hj && Array.isArray(hj.unimportedAdvances)) ? hj.unimportedAdvances : [];
+      const uWorkers = alloc.unassignedWorkers.filter(u => u.unassignedWage > 0 || !u.hasDefaultSite);
+      if (uWorkers.length === 0 && unimp.length === 0) {
+        _lastUnassignedAlertSig = '';
+        return;
+      }
+      const sig = uWorkers.map(u => u.id + ':' + Math.round(u.unassignedWage)).join(',') + '|adv:' + unimp.length;
+      if (!sig || sig === _lastUnassignedAlertSig) return;
+      _lastUnassignedAlertSig = sig;
+      const parts = [];
+      if (uWorkers.length > 0) {
+        parts.push(uWorkers.map(u => `${u.name}${u.unassignedWage > 0 ? ' (' + formatINR(u.unassignedWage) + ')' : ''}`).join(', '));
+      }
+      if (unimp.length > 0) {
+        parts.push(`${unimp.length} Hajiri entry pending import`);
+      }
+      pushSlAlert('Assign Site Needed (Hajiri)', 'Assign worker/site in Connected Hub: ' + parts.join(' • '), 'sl-unassigned-site');
+    }
+
+    function setHajiriWorkerSite(workerId, siteId) {
+      if (!state.db.meta) state.db.meta = normalizeMeta(null);
+      if (!state.db.meta.workerSites) state.db.meta.workerSites = {};
+      if (siteId) state.db.meta.workerSites[workerId] = siteId;
+      else delete state.db.meta.workerSites[workerId];
+      saveDB();
+      if (siteId) checkSiteBudgetAlerts(siteId);
+      render();
+      showToast(siteId ? 'Worker assigned to site — wages synced!' : 'Worker site assignment cleared.');
+    }
+
+    function openWorkerSplitModal(workerId) {
+      const hj = state.ext.hajiri;
+      const w = hj && Array.isArray(hj.workers) ? hj.workers.find(x => x.id === workerId) : null;
+      if (!w) return;
+      const alloc = computeHajiriAllocations();
+      const days = alloc.workerDays[workerId] || [];
+      const meta = normalizeMeta(state.db.meta);
+      const defSiteId = meta.workerSites[workerId] || '';
+      const defSite = getSiteById(defSiteId);
+      const wName = String(w.nameEn || w.name || w.nameHi || 'Worker');
+
+      document.getElementById('splitModalTitle').textContent = `Split Days — ${wName}`;
+      const body = document.getElementById('splitModalBody');
+      if (days.length === 0) {
+        body.innerHTML = '<div style="font-size:0.85rem; color:var(--text-secondary); padding:10px 0;">No attendance days recorded yet in Hajiri.</div>';
+      } else {
+        const siteOptsHtml = (selectedVal) => `
+          <option value="" ${!selectedVal ? 'selected' : ''}>Default (${escapeHTML(defSite ? defSite.name : 'Unassigned')})</option>
+          ${state.db.sites.map(s => `<option value="${escapeHTML(s.id)}" ${selectedVal === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
+        `;
+        body.innerHTML = `
+          <div style="font-size:0.78rem; color:var(--text-secondary);">Override specific dates if ${escapeHTML(wName)} worked at another site (${days.length} logged days):</div>
+          <div style="display:flex; flex-direction:column; gap:6px; max-height:320px; overflow-y:auto;">
+            ${days.slice(0, 45).map(d => `
+              <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; border-radius:9px; background:var(--bg-subtle); border:1px solid var(--border-sage); font-size:0.8rem;">
+                <div>
+                  <strong>${escapeHTML(formatDate(d.ymd))}</strong>
+                  <span style="color:var(--text-secondary); margin-left:6px;">${escapeHTML(d.code || 'Bhada')} &bull; ${formatINR(d.amt)}</span>
+                </div>
+                <select class="form-select" style="width:auto; min-width:130px; padding:4px 8px; font-size:0.76rem;" onchange="setWorkerDaySite(${escAttrJson(workerId)}, ${escAttrJson(d.ymd)}, this.value)">
+                  ${siteOptsHtml(d.overrideSiteId)}
+                </select>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      }
+      openModal('workerSplitModal');
+    }
+
+    function setWorkerDaySite(workerId, ymd, siteId) {
+      if (!state.db.meta) state.db.meta = normalizeMeta(null);
+      if (!state.db.meta.workerDaySites) state.db.meta.workerDaySites = {};
+      const key = workerId + ':' + ymd;
+      if (siteId) state.db.meta.workerDaySites[key] = siteId;
+      else delete state.db.meta.workerDaySites[key];
+      saveDB();
+      if (siteId) checkSiteBudgetAlerts(siteId);
+      render();
+      showToast('Date site updated.');
     }
 
     function computeHajiriSummary() {
@@ -2589,16 +2875,35 @@
       };
     }
 
+    function getAndheriSubStepRate(st, subId, doorType, stepKey, workDate) {
+      if (!subId) return 0;
+      const legacyRates = (st && st.doorRates) || { main: 0, bedroom: 0, bathroom: 0 };
+      const subs = Array.isArray(st && st.subcontractors) ? st.subcontractors : [];
+      const sub = subs.find(s => s.id === subId);
+      const def = { main: 450, bedroom: 450, bathroom: 350, frame: 300, handle: 50, lock: 60, magnet: 40 };
+      const fb = (legacyRates.main || legacyRates.bedroom || legacyRates.bathroom)
+        ? { main: Math.max(0, (Number(legacyRates.main) || 0) - 150), bedroom: Math.max(0, (Number(legacyRates.bedroom) || 0) - 150), bathroom: Math.max(0, (Number(legacyRates.bathroom) || 0) - 150), frame: 300, handle: 50, lock: 60, magnet: 40 }
+        : def;
+      let card = (sub && sub.rates && typeof sub.rates === 'object') ? sub.rates : fb;
+      if (sub && Array.isArray(sub.rateHistory) && sub.rateHistory.length > 0 && workDate) {
+        const sorted = sub.rateHistory.slice().sort((a, b) => String(a.effectiveFrom || '0000-00-00').localeCompare(String(b.effectiveFrom || '0000-00-00')));
+        let chosen = sorted[0];
+        sorted.forEach(h => { if (String(h.effectiveFrom || '0000-00-00') <= workDate) chosen = h; });
+        if (chosen && chosen.rates) card = chosen.rates;
+      }
+      if (stepKey === 'door') return Number(card[doorType]) || 0;
+      return Number(card[stepKey]) || 0;
+    }
+
     function computeAndheriSummary() {
       const wrapper = state.ext.andheri;
       const st = wrapper && wrapper.state;
       if (!st || !st.floors) return null;
-      const rates = st.doorRates || { main: 0, bedroom: 0, bathroom: 0 };
       const subs = Array.isArray(st.subcontractors) ? st.subcontractors : [];
       const payments = Array.isArray(st.payments) ? st.payments : [];
       const bySub = {};
       subs.forEach(s => {
-        bySub[s.id] = { id: s.id, name: s.name || s.id, done: 0, earned: 0, paid: 0, color: s.color || '#157347' };
+        bySub[s.id] = { id: s.id, name: s.name || s.id, done: 0, frames: 0, earned: 0, paid: 0, color: s.color || '#157347' };
       });
       payments.forEach(p => {
         if (p && p.subcontractorId && bySub[p.subcontractorId]) {
@@ -2606,19 +2911,12 @@
         }
       });
 
-      const isDoneDoor = d => {
-        if (!d) return false;
-        if (typeof d.done === 'boolean') return d.done;
-        return Boolean(d.hung && d.handle && d.lock && d.stopper);
-      };
-      const doorRate = type => {
-        if (type === 'main') return Number(rates.main) || 0;
-        if (type === 'bedroom') return Number(rates.bedroom) || 0;
-        if (type === 'bathroom') return Number(rates.bathroom) || 0;
-        return 0;
-      };
+      const clientRates = normalizeMeta(state.db.meta).andheriClientRates;
+      const ymNow = todayISO().slice(0, 7);
+      const isDoneDoor = d => Boolean(d && ((d.steps && d.steps.door) ? d.steps.door.done : (typeof d.done === 'boolean' ? d.done : (d.hung && d.handle && d.lock && d.stopper))));
+      const stepKeys = ['door', 'frame', 'handle', 'lock', 'magnet'];
 
-      let totalDoors = 0, doneDoors = 0;
+      let totalDoors = 0, doneDoors = 0, doneFrames = 0, neededFrames = 0, monthEarned = 0;
       for (let f = 1; f <= 22; f++) {
         const fl = st.floors[f];
         if (!fl || !fl.flats) continue;
@@ -2636,12 +2934,30 @@
         unitDoorLists.forEach(list => {
           list.forEach(d => {
             totalDoors++;
-            if (isDoneDoor(d)) {
-              doneDoors++;
-              if (d.subcontractorId && bySub[d.subcontractorId]) {
-                bySub[d.subcontractorId].done++;
-                bySub[d.subcontractorId].earned += doorRate(d.type);
-              }
+            const doorComplete = isDoneDoor(d);
+            if (doorComplete) doneDoors++;
+            const hasSteps = Boolean(d && d.steps && typeof d.steps === 'object');
+            if (hasSteps) {
+              if (d.steps.frame && d.steps.frame.done) doneFrames++;
+              if ((d.frameNeeded) || (d.steps.frame && d.steps.frame.done)) neededFrames++;
+              stepKeys.forEach(sk => {
+                const stp = d.steps[sk];
+                if (!stp || !stp.done || !stp.subId || !bySub[stp.subId]) return;
+                const amt = getAndheriSubStepRate(st, stp.subId, d.type, sk, stp.date || '');
+                bySub[stp.subId].earned += amt;
+                if (String(stp.date || '').startsWith(ymNow)) monthEarned += amt;
+                if (sk === 'door') bySub[stp.subId].done++;
+                if (sk === 'frame') bySub[stp.subId].frames++;
+              });
+            } else if (doorComplete && d.subcontractorId && bySub[d.subcontractorId]) {
+              const dt = d.date || '';
+              const amt = getAndheriSubStepRate(st, d.subcontractorId, d.type, 'door', dt)
+                + getAndheriSubStepRate(st, d.subcontractorId, d.type, 'handle', dt)
+                + getAndheriSubStepRate(st, d.subcontractorId, d.type, 'lock', dt)
+                + getAndheriSubStepRate(st, d.subcontractorId, d.type, 'magnet', dt);
+              bySub[d.subcontractorId].done++;
+              bySub[d.subcontractorId].earned += amt;
+              if (String(dt).startsWith(ymNow)) monthEarned += amt;
             }
           });
         });
@@ -2650,14 +2966,23 @@
       const subList = Object.values(bySub);
       const totalEarned = subList.reduce((acc, s) => acc + s.earned, 0);
       const totalPaid = subList.reduce((acc, s) => acc + s.paid, 0);
+      const clientDoorsBilling = doneDoors * clientRates.door;
+      const clientFramesBilling = doneFrames * clientRates.frame;
       return {
-        totalDoors: totalDoors,
-        doneDoors: doneDoors,
+        totalDoors,
+        doneDoors,
+        doneFrames,
+        neededFrames,
         pct: totalDoors ? Math.round((doneDoors / totalDoors) * 100) : 0,
         subcontractors: subList,
-        totalEarned: totalEarned,
-        totalPaid: totalPaid,
+        totalEarned,
+        monthEarned,
+        totalPaid,
         totalBalance: totalEarned - totalPaid,
+        clientRates,
+        clientDoorsBilling,
+        clientFramesBilling,
+        totalClientWorkValue: clientDoorsBilling + clientFramesBilling,
         fetchedAt: wrapper._fetchedAt || ''
       };
     }
@@ -2759,7 +3084,8 @@
         reason: a.reason || '',
         createdAt: a.createdAt || a.date || ''
       }));
-      return { sites, transactions, adjustments };
+      const meta = normalizeMeta(rawDb.meta);
+      return { sites, transactions, adjustments, meta };
     }
 
     function setOfflineIndicator(offline) {
@@ -2782,11 +3108,11 @@
             writeBackupRing(ring);
           }
         } else {
-          state.db = { sites: [], adjustments: [], transactions: [] };
+          state.db = { sites: [], adjustments: [], transactions: [], meta: normalizeMeta(null) };
         }
       } catch (err) {
         console.error('Error loading local cache:', err);
-        state.db = { sites: [], adjustments: [], transactions: [] };
+        state.db = { sites: [], adjustments: [], transactions: [], meta: normalizeMeta(null) };
       }
     }
 
@@ -2832,7 +3158,8 @@
           const nextDb = normalizeDB({
             sites: json.sites || [],
             transactions: json.transactions || [],
-            adjustments: json.adjustments || []
+            adjustments: json.adjustments || [],
+            meta: json.meta || state.db.meta
           });
           const nextSnap = JSON.stringify(nextDb);
           setOfflineIndicator(false);
@@ -2882,7 +3209,8 @@
           body: JSON.stringify({
             sites: state.db.sites,
             transactions: state.db.transactions,
-            adjustments: state.db.adjustments
+            adjustments: state.db.adjustments,
+            meta: state.db.meta || normalizeMeta(null)
           })
         }, 15000);
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -2945,7 +3273,12 @@
       } catch (_) {}
     }
 
-    function getSiteStats(site) {
+    function getSiteStats(site, preAlloc, preAndheri, preAndSiteId) {
+      const alloc = preAlloc || computeHajiriAllocations();
+      const andheri = preAndheri !== undefined ? preAndheri : computeAndheriSummary();
+      const andSiteId = preAndSiteId !== undefined ? preAndSiteId : resolveAndheriSiteId();
+      const isAndheri = Boolean(andSiteId && site.id === andSiteId);
+
       const siteAdjs = state.db.adjustments.filter(a => a.siteId === site.id);
       const extraWork = siteAdjs
         .filter(a => a.type === 'addition' || a.type === 'extra')
@@ -2954,27 +3287,55 @@
         .filter(a => a.type === 'deduction')
         .reduce((s, a) => s + Number(a.amount || 0), 0);
 
-      const originalQuote = Number(site.quotation || 0);
+      const manualQuote = Number(site.quotation || 0);
+      const autoAndheriQuote = (isAndheri && andheri && manualQuote === 0) ? andheri.totalClientWorkValue : 0;
+      const originalQuote = manualQuote > 0 ? manualQuote : autoAndheriQuote;
       const netBillable = originalQuote + extraWork - deductions;
       const ym = todayISO().slice(0, 7);
 
       const siteTxs = state.db.transactions.filter(t => t.siteId === site.id);
+      const hasHajiriFeed = Boolean(state.ext.hajiri && Array.isArray(state.ext.hajiri.workers));
+
+      const isExcludedLegacyAdvance = (t) => {
+        if (!t || t.type !== 'expense') return false;
+        const src = getTxSourceInfo(t);
+        if (src && src.key === 'hajiri' && hasHajiriFeed) return true;
+        if (src && src.key === 'andheri' && isAndheri && andheri) return true;
+        return false;
+      };
+
       const received = siteTxs
         .filter(t => t.type === 'payment')
         .reduce((s, t) => s + Number(t.amount || 0), 0);
-      const expenses = siteTxs
-        .filter(t => t.type === 'expense')
-        .reduce((s, t) => s + Number(t.amount || 0), 0);
+      let manualExpenses = 0;
+      let legacyExcluded = 0;
+      let manualMonthExpenses = 0;
+      siteTxs.forEach(t => {
+        if (t.type !== 'expense') return;
+        const amt = Number(t.amount || 0);
+        const inMonth = String(t.date || '').startsWith(ym);
+        if (isExcludedLegacyAdvance(t)) {
+          legacyExcluded += amt;
+        } else {
+          manualExpenses += amt;
+          if (inMonth) manualMonthExpenses += amt;
+        }
+      });
 
+      const siteHjAlloc = alloc.bySite[site.id] || { total: 0, monthTotal: 0, byWorker: {} };
+      const autoHajiriCost = siteHjAlloc.total || 0;
+      const autoHajiriMonthCost = siteHjAlloc.monthTotal || 0;
+      const autoAndheriCost = (isAndheri && andheri) ? andheri.totalEarned : 0;
+      const autoAndheriMonthCost = (isAndheri && andheri) ? andheri.monthEarned : 0;
+
+      const expenses = manualExpenses + autoHajiriCost + autoAndheriCost;
       const monthTxs = siteTxs.filter(t => String(t.date || '').startsWith(ym));
       const monthReceived = monthTxs
         .filter(t => t.type === 'payment')
         .reduce((s, t) => s + Number(t.amount || 0), 0);
-      const monthExpenses = monthTxs
-        .filter(t => t.type === 'expense')
-        .reduce((s, t) => s + Number(t.amount || 0), 0);
+      const monthExpenses = manualMonthExpenses + autoHajiriMonthCost + autoAndheriMonthCost;
       const monthNet = monthReceived - monthExpenses;
-      const isRunningThisMonth = site.status === 'Active' || monthTxs.length > 0;
+      const isRunningThisMonth = site.status === 'Active' || monthTxs.length > 0 || (autoHajiriMonthCost + autoAndheriMonthCost) > 0;
 
       const budget = Math.max(0, Number(site.budget) || 0);
       const budgetPct = budget > 0 ? Math.round((expenses / budget) * 100) : 0;
@@ -2988,11 +3349,20 @@
 
       return {
         originalQuote,
+        manualQuote,
+        isAndheri,
+        isAndheriAutoQuote: isAndheri && manualQuote === 0 && Boolean(andheri),
+        andheriInfo: isAndheri ? andheri : null,
         extraWork,
         deductions,
         netBillable,
         received,
         expenses,
+        manualExpenses,
+        autoHajiriCost,
+        autoHajiriByWorker: siteHjAlloc.byWorker || {},
+        autoAndheriCost,
+        legacyExcluded,
         monthReceived,
         monthExpenses,
         monthNet,
@@ -3009,37 +3379,34 @@
     }
 
     function getGlobalStats() {
+      const alloc = computeHajiriAllocations();
+      const andheri = computeAndheriSummary();
+      const andSiteId = resolveAndheriSiteId();
+
       let totalNetBillable = 0;
       let totalPending = 0;
       let totalDeductions = 0;
       let totalExtraWork = 0;
+      let totalReceived = 0;
+      let totalExpenses = 0;
       let monthRunningSitesCount = 0;
       let monthReceived = 0;
       let monthExpenses = 0;
       const ym = todayISO().slice(0, 7);
 
       state.db.sites.forEach(site => {
-        const s = getSiteStats(site);
+        const s = getSiteStats(site, alloc, andheri, andSiteId);
         totalNetBillable += s.netBillable;
         totalPending += s.pending;
         totalDeductions += s.deductions;
         totalExtraWork += s.extraWork;
+        totalReceived += s.received;
+        totalExpenses += s.expenses;
+        monthReceived += s.monthReceived;
+        monthExpenses += s.monthExpenses;
         if (s.isRunningThisMonth) monthRunningSitesCount++;
       });
 
-      let totalReceived = 0;
-      let totalExpenses = 0;
-      state.db.transactions.forEach(t => {
-        const amt = Number(t.amount || 0);
-        const inMonth = String(t.date || '').startsWith(ym);
-        if (t.type === 'payment') {
-          totalReceived += amt;
-          if (inMonth) monthReceived += amt;
-        } else {
-          totalExpenses += amt;
-          if (inMonth) monthExpenses += amt;
-        }
-      });
       const netProfit = totalReceived - totalExpenses;
       const monthNet = monthReceived - monthExpenses;
 
@@ -3064,7 +3431,9 @@
         monthReceived,
         monthExpenses,
         monthNet,
-        modeTotals
+        modeTotals,
+        hajiriAlloc: alloc,
+        andheriSummary: andheri
       };
     }
 
@@ -3110,34 +3479,29 @@
        ------------------------------------------------------------------------ */
     function renderConnectedBusinessFeed(g) {
       const hj = computeHajiriSummary();
-      const andheri = computeAndheriSummary();
-      const siteOpts = state.db.sites.map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)}</option>`).join('');
+      const andheri = g.andheriSummary || computeAndheriSummary();
+      const alloc = g.hajiriAlloc || computeHajiriAllocations();
+      const meta = normalizeMeta(state.db.meta);
       const netAfterWorkers = hj ? (g.netProfit - Math.max(0, hj.totalPayable)) : g.netProfit;
 
       return `
         <div class="section-header" style="margin-top:4px;">
-          <div>
-            <h2 class="section-title">Connected Business Hub</h2>
-            <p class="section-subtitle">Live read-only feed from Hajiri Card &amp; Andheri Doors (no edits sent back)</p>
-          </div>
+          <h2 class="section-title">Connected Business Hub</h2>
           <button type="button" class="btn-secondary" onclick="fetchExternalBusinessData(true)">🔄 Refresh Feed</button>
         </div>
 
         <div class="connected-feed-grid">
-          <!-- CARD 1: HAJIRI WORKERS PAYABLE & 1-CLICK LABOR EXPENSE IMPORT -->
+          <!-- CARD 1: HAJIRI WORKERS & MULTI-SITE ASSIGNMENT -->
           <div class="card feed-card">
             <div class="feed-card-head">
-              <div>
-                <h3 style="font-size:0.98rem; font-weight:700; color:var(--emerald-deep);">👷 Hajiri Workers Payable</h3>
-                <p style="font-size:0.75rem; color:var(--text-secondary);">Live karigar hisab &amp; advance import</p>
-              </div>
+              <h3 style="font-size:0.98rem; font-weight:700; color:var(--emerald-deep);">👷 Hajiri Workers</h3>
               <a href="https://rohit430.github.io/vish-contractors-hajiri/" target="_blank" rel="noopener" class="btn-secondary" style="padding:5px 9px; font-size:0.73rem; text-decoration:none;">Open Hajiri ↗</a>
             </div>
 
             ${!hj ? `
               <div style="font-size:0.82rem; color:var(--text-secondary); padding:10px 0;">${
-                _slHjStatus === 'offline' ? 'Offline — cached Hajiri data unavailable yet.' :
-                (_slHjStatus === 'error' ? 'Could not load Hajiri data — tap Refresh Feed.' : 'Loading Hajiri worker data...')
+                _slHjStatus === 'offline' ? 'Offline — cached Hajiri data unavailable.' :
+                (_slHjStatus === 'error' ? 'Could not load Hajiri data — tap Refresh.' : 'Loading Hajiri workers...')
               }</div>
             ` : `
               <div class="feed-kpi-pair">
@@ -3146,89 +3510,90 @@
                   <div class="val ${hj.totalPayable > 0 ? 'text-terracotta' : 'text-emerald'}">${formatINR(hj.totalPayable)}</div>
                 </div>
                 <div class="feed-mini-kpi">
-                  <div class="lbl">Net After Workers</div>
-                  <div class="val ${netAfterWorkers >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(netAfterWorkers)}</div>
+                  <div class="lbl">Synced to Site Expenses</div>
+                  <div class="val text-emerald">${formatINR(alloc.totalAutoAssigned)}</div>
                 </div>
               </div>
 
-              <div class="feed-chip-list">
-                ${hj.workers.map(w => `
-                  <span class="feed-chip">
-                    <span>${escapeHTML(w.name)}</span>
-                    <strong class="${w.payable > 0 ? 'text-terracotta' : 'text-emerald'}">${formatINR(w.payable)}</strong>
-                  </span>
-                `).join('')}
+              ${alloc.unassignedWorkers.length > 0 ? `
+                <div style="padding:8px 10px; border-radius:9px; background:var(--gold-tint); border:1px solid var(--gold-border); font-size:0.76rem; font-weight:700; color:var(--gold-dark);">
+                  🔔 ${alloc.unassignedWorkers.length} worker${alloc.unassignedWorkers.length === 1 ? '' : 's'} need site assignment (${formatINR(alloc.totalUnassigned)} unassigned)
+                </div>
+              ` : ''}
+
+              <div class="worker-assign-list">
+                ${hj.workers.map(w => {
+                  const defSiteId = meta.workerSites[w.id] || '';
+                  const dayCount = (alloc.workerDays[w.id] || []).length;
+                  const siteSelOpts = `<option value="">— Assign Site —</option>` +
+                    state.db.sites.map(s => `<option value="${escapeHTML(s.id)}" ${defSiteId === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('');
+                  return `
+                    <div class="worker-assign-row">
+                      <div style="min-width:120px; flex:1;">
+                        <div style="font-weight:700; color:var(--text-primary);">${escapeHTML(w.name)}</div>
+                        <div style="font-size:0.72rem; color:var(--text-secondary);">
+                          Earned: ${formatINR(w.earned)} &bull; <strong class="${w.payable > 0 ? 'text-terracotta' : 'text-emerald'}">${formatINR(w.payable)}</strong>
+                        </div>
+                      </div>
+                      ${state.db.sites.length > 0 ? `
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                          <select class="form-select" style="width:auto; min-width:118px; max-width:100%; padding:4px 8px; font-size:0.74rem;" onchange="setHajiriWorkerSite(${escAttrJson(w.id)}, this.value)">${siteSelOpts}</select>
+                          ${dayCount > 0 ? `<button type="button" class="btn-secondary" style="padding:4px 8px; font-size:0.72rem;" onclick="openWorkerSplitModal(${escAttrJson(w.id)})">Split (${dayCount})</button>` : ''}
+                        </div>
+                      ` : ''}
+                    </div>
+                  `;
+                }).join('')}
               </div>
 
               ${hj.unimportedAdvances.length > 0 ? `
-                <div style="border-top:1px solid var(--border-sage); padding-top:10px;">
-                  <div style="font-size:0.76rem; font-weight:700; color:var(--gold-dark); margin-bottom:6px;">
-                    Unimported Hajiri Advances (${hj.unimportedAdvances.length})
-                  </div>
-                  <div class="adv-import-list">
-                    ${hj.unimportedAdvances.slice(0, 12).map((adv, idx) => {
-                      const selId = 'hjAdvSite_' + idx;
-                      return `
-                        <div class="adv-import-row">
-                          <div style="min-width:130px; flex:1;">
-                            <div style="font-weight:700; color:var(--text-primary);">${escapeHTML(adv.workerName)} &bull; ${formatINR(adv.amount)}</div>
-                            <div style="font-size:0.71rem; color:var(--text-secondary);">${escapeHTML(formatDate(adv.date))} &bull; ${escapeHTML(adv.mode.toUpperCase())}</div>
-                          </div>
-                          ${state.db.sites.length > 0 ? `
-                            <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                              <select id="${selId}" class="form-select" style="width:auto; min-width:110px; max-width:100%; padding:4px 8px; font-size:0.74rem;">${siteOpts}</select>
-                              <button type="button" class="btn-primary" style="padding:5px 9px; font-size:0.73rem;" onclick="importHajiriAdvance(${escAttrJson(adv.advId)}, ${escAttrJson(selId)})">+ Labor</button>
-                            </div>
-                          ` : `<span style="font-size:0.72rem; color:var(--text-muted);">Add a site first</span>`}
-                        </div>
-                      `;
-                    }).join('')}
-                    ${hj.unimportedAdvances.length > 12 ? `<div style="font-size:0.72rem; color:var(--text-secondary); text-align:center;">+ ${hj.unimportedAdvances.length - 12} more older advances</div>` : ''}
-                  </div>
+                <div style="border-top:1px solid var(--border-sage); padding-top:8px; display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:0.75rem; color:var(--text-secondary);">
+                  <span>${hj.unimportedAdvances.length} rare advance cash entry logged in Hajiri</span>
+                  <span style="color:var(--emerald-rich); font-weight:700;">Net After Workers: ${formatINR(netAfterWorkers)}</span>
                 </div>
               ` : `
-                <div style="font-size:0.76rem; color:var(--emerald-rich); font-weight:600; border-top:1px solid var(--border-sage); padding-top:8px;">
-                  ✓ All Hajiri advances are synced into SiteLedger Labor expenses.
+                <div style="font-size:0.75rem; color:var(--emerald-rich); font-weight:600; border-top:1px solid var(--border-sage); padding-top:7px;">
+                  ✓ Wages auto-routed day-by-day • Net After Workers: <strong>${formatINR(netAfterWorkers)}</strong>
                 </div>
               `}
             `}
           </div>
 
-          <!-- CARD 2: ANDHERI SITE (DOORS) READ-ONLY SUMMARY -->
+          <!-- CARD 2: ANDHERI SITE (DOORS & FRAMES) -->
           <div class="card feed-card">
             <div class="feed-card-head">
-              <div>
-                <h3 style="font-size:0.98rem; font-weight:700; color:var(--emerald-deep);">🚪 Andheri Site (Doors)</h3>
-                <p style="font-size:0.75rem; color:var(--text-secondary);">Separate tracker &bull; Read-only overview</p>
-              </div>
+              <h3 style="font-size:0.98rem; font-weight:700; color:var(--emerald-deep);">🚪 Andheri Doors</h3>
               <a href="https://rohit430.github.io/andheri-site-doors/" target="_blank" rel="noopener" class="btn-secondary" style="padding:5px 9px; font-size:0.73rem; text-decoration:none;">Open Andheri ↗</a>
             </div>
 
             ${!andheri ? `
               <div style="font-size:0.82rem; color:var(--text-secondary); padding:10px 0;">${
-                _slAndStatus === 'offline' ? 'Offline — cached Andheri data unavailable yet.' :
-                (_slAndStatus === 'error' ? 'Could not load Andheri status — tap Refresh Feed.' :
-                (_slAndStatus === 'empty' ? 'No Andheri Doors snapshot synced yet.' : 'Loading Andheri Doors status...'))
+                _slAndStatus === 'offline' ? 'Offline — cached Andheri data unavailable.' :
+                (_slAndStatus === 'error' ? 'Could not load Andheri status — tap Refresh.' :
+                (_slAndStatus === 'empty' ? 'No Andheri snapshot synced yet.' : 'Loading Andheri Doors...'))
               }</div>
             ` : `
               <div class="feed-kpi-pair">
                 <div class="feed-mini-kpi">
-                  <div class="lbl">Doors Progress</div>
+                  <div class="lbl">Doors Done</div>
                   <div class="val text-emerald">${andheri.doneDoors} / ${andheri.totalDoors} (${andheri.pct}%)</div>
                 </div>
                 <div class="feed-mini-kpi">
-                  <div class="lbl">Contractor Balance</div>
-                  <div class="val" style="color:var(--gold-dark);">${formatINR(andheri.totalBalance)}</div>
+                  <div class="lbl">Client Bill Value</div>
+                  <div class="val" style="color:var(--emerald-deep);">${formatINR(andheri.totalClientWorkValue)}</div>
                 </div>
               </div>
 
               <div>
                 <div class="breakdown-top" style="margin-bottom:4px;">
-                  <span style="color:var(--text-secondary);">Door Work Value: <strong>${formatINR(andheri.totalEarned)}</strong></span>
-                  <span style="color:var(--emerald-rich);">Paid: <strong>${formatINR(andheri.totalPaid)}</strong></span>
+                  <span style="color:var(--text-secondary);">Subcontractor Cost: <strong>${formatINR(andheri.totalEarned)}</strong></span>
+                  <span style="color:var(--gold-dark);">Left: <strong>${formatINR(andheri.totalBalance)}</strong></span>
                 </div>
                 <div class="breakdown-bar-bg">
                   <div class="breakdown-bar-fill" style="width:${andheri.pct}%;"></div>
+                </div>
+                <div style="font-size:0.72rem; color:var(--text-secondary); margin-top:4px;">
+                  Frames Done: <strong>${andheri.doneFrames}</strong>${andheri.neededFrames > 0 ? (' / ' + andheri.neededFrames) : ''} &bull; Pratik: ₹${andheri.clientRates.door}/door + ₹${andheri.clientRates.frame}/frame
                 </div>
               </div>
 
@@ -3238,7 +3603,7 @@
                   return `
                   <span class="feed-chip">
                     <span style="width:8px; height:8px; border-radius:50%; background:${safeColor}; display:inline-block;"></span>
-                    <span>${escapeHTML(s.name)}: ${s.done}d</span>
+                    <span>${escapeHTML(s.name)}: ${s.done}d${s.frames > 0 ? '+' + s.frames + 'f' : ''}</span>
                     <strong>${formatINR(s.earned - s.paid)} left</strong>
                   </span>`;
                 }).join('')}
@@ -3254,6 +3619,10 @@
       const isMonth = state.dashScope !== 'lifetime';
       const monthTitle = new Date(g.monthYM + '-01T00:00:00').toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
       const activeSites = state.db.sites.filter(s => s.status === 'Active');
+      const alloc = g.hajiriAlloc;
+      const andheri = g.andheriSummary;
+      const andSiteId = resolveAndheriSiteId();
+      const heroSites = activeSites.map(site => ({ site, stats: getSiteStats(site, alloc, andheri, andSiteId) }));
       const recentTx = [...state.db.transactions]
         .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id))
         .slice(0, 8);
@@ -3263,8 +3632,11 @@
         <section class="hero-panel">
           <div class="hero-top-row">
             <div>
-              <h2 class="hero-title">Financial Overview</h2>
-              <p class="hero-sub">${isMonth ? `${escapeHTML(monthTitle)} &bull; ${g.monthRunningSitesCount} Sites Running This Month` : `${state.db.sites.length} Project Sites &bull; ${state.db.transactions.length} Ledger Entries`}</p>
+              <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
+                <h2 class="hero-title">Financial Overview</h2>
+                <span class="gold-pill" style="padding:2px 9px; font-size:0.7rem;">VishLedger</span>
+              </div>
+              <p class="hero-sub">${isMonth ? `${escapeHTML(monthTitle)} &bull; ${g.monthRunningSitesCount} Running` : `${state.db.sites.length} Sites &bull; ${state.db.transactions.length} Entries`}</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
               <div class="dash-scope-toggle" role="group" aria-label="Dashboard scope">
@@ -3280,92 +3652,78 @@
               <div class="hero-kpi">
                 <span class="hero-kpi-label">This Month Running</span>
                 <span class="hero-kpi-val gold">${g.monthRunningSitesCount} Site${g.monthRunningSitesCount === 1 ? '' : 's'}</span>
-                <span class="hero-kpi-meta">${activeSites.length} marked Active</span>
               </div>
               <div class="hero-kpi">
                 <span class="hero-kpi-label">Monthly Received</span>
                 <span class="hero-kpi-val emerald">${formatINR(g.monthReceived)}</span>
-                <span class="hero-kpi-meta">Money in (${escapeHTML(g.monthYM)})</span>
               </div>
               <div class="hero-kpi">
                 <span class="hero-kpi-label">Monthly Expenses</span>
                 <span class="hero-kpi-val coral">${formatINR(g.monthExpenses)}</span>
-                <span class="hero-kpi-meta">Spent in ${escapeHTML(g.monthYM)}</span>
               </div>
               <div class="hero-kpi">
                 <span class="hero-kpi-label">Monthly Net</span>
                 <span class="hero-kpi-val ${g.monthNet >= 0 ? 'emerald' : 'coral'}">${formatINR(g.monthNet)}</span>
-                <span class="hero-kpi-meta">Lifetime Pending: ${formatINR(g.totalPending)}</span>
               </div>
             ` : `
               <div class="hero-kpi">
-                <span class="hero-kpi-label">Net Profit / Cashflow</span>
+                <span class="hero-kpi-label">Net Profit</span>
                 <span class="hero-kpi-val ${g.netProfit >= 0 ? 'emerald' : 'coral'}">${formatINR(g.netProfit)}</span>
-                <span class="hero-kpi-meta">Received minus Expenses</span>
               </div>
               <div class="hero-kpi">
-                <span class="hero-kpi-label">Total Client Received</span>
+                <span class="hero-kpi-label">Client Received</span>
                 <span class="hero-kpi-val emerald">${formatINR(g.totalReceived)}</span>
-                <span class="hero-kpi-meta">Across all sites</span>
               </div>
               <div class="hero-kpi">
                 <span class="hero-kpi-label">Total Expenses</span>
                 <span class="hero-kpi-val coral">${formatINR(g.totalExpenses)}</span>
-                <span class="hero-kpi-meta">Material, labor &amp; subcontracts</span>
               </div>
               <div class="hero-kpi">
-                <span class="hero-kpi-label">Pending from Clients</span>
+                <span class="hero-kpi-label">Pending Clients</span>
                 <span class="hero-kpi-val gold">${formatINR(g.totalPending)}</span>
-                <span class="hero-kpi-meta">Net Billable: ${formatINR(g.totalNetBillable)}</span>
               </div>
             `}
           </div>
+
+          ${heroSites.length > 0 ? `
+            <div class="hero-collections">
+              ${heroSites.map(({ site, stats }) => `
+                <div class="hero-coll-item" onclick="navigate('siteDetail', ${escAttrJson(site.id)})">
+                  <div class="hero-coll-top">
+                    <span style="font-weight:700; color:#FFFFFF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(site.name)}</span>
+                    <span style="color:#F5D58E; font-weight:700; white-space:nowrap;">${stats.collectionPct}% (${formatINR(stats.received)} / ${formatINR(stats.netBillable)})</span>
+                  </div>
+                  <div class="hero-coll-track">
+                    <div class="hero-coll-fill" style="width:${stats.collectionPct}%;"></div>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
 
           <div class="dash-compare-bar">
             ${isMonth ? `
-              <span><strong>Lifetime Totals:</strong> In <strong>${formatINR(g.totalReceived)}</strong> &bull; Out <strong>${formatINR(g.totalExpenses)}</strong> &bull; Net Profit <strong>${formatINR(g.netProfit)}</strong></span>
+              <span><strong>Lifetime:</strong> In <strong>${formatINR(g.totalReceived)}</strong> &bull; Out <strong>${formatINR(g.totalExpenses)}</strong> &bull; Net <strong>${formatINR(g.netProfit)}</strong></span>
               <span>Client Pending: <strong>${formatINR(g.totalPending)}</strong></span>
             ` : `
-              <span><strong>This Month (${escapeHTML(g.monthYM)}):</strong> ${g.monthRunningSitesCount} Running &bull; In <strong>${formatINR(g.monthReceived)}</strong> &bull; Out <strong>${formatINR(g.monthExpenses)}</strong> &bull; Net <strong>${formatINR(g.monthNet)}</strong></span>
-              <span>Deductions: <strong>${formatINR(g.totalDeductions)}</strong></span>
+              <span><strong>This Month (${escapeHTML(g.monthYM)}):</strong> In <strong>${formatINR(g.monthReceived)}</strong> &bull; Out <strong>${formatINR(g.monthExpenses)}</strong> &bull; Net <strong>${formatINR(g.monthNet)}</strong></span>
+              <span>Net Billable: <strong>${formatINR(g.totalNetBillable)}</strong></span>
             `}
           </div>
         </section>
-
-        <!-- Payment Mode Split -->
-        <div class="mode-strip">
-          ${PAYMENT_MODES.map(mode => {
-            const m = g.modeTotals[mode];
-            return `
-              <div class="mode-card">
-                <div class="mode-header">
-                  <span>${mode}</span>
-                  <span style="font-size:0.74rem; color:var(--text-secondary);">Net: <strong>${formatINR(m.payment - m.expense)}</strong></span>
-                </div>
-                <div class="mode-nums">
-                  <span class="text-emerald">In: ${formatINR(m.payment)}</span>
-                  <span class="text-terracotta">Out: ${formatINR(m.expense)}</span>
-                </div>
-              </div>
-            `;
-          }).join('')}
-        </div>
 
         ${renderConnectedBusinessFeed(g)}
 
         <!-- Active Sites Grid -->
         <div class="section-header">
-          <div>
-            <h2 class="section-title">Active Sites (${activeSites.length})</h2>
-            <p class="section-subtitle">Click any site to manage quote adjustments, expenses &amp; profit</p>
-          </div>
+          <h2 class="section-title">Active Sites (${activeSites.length})</h2>
           <button class="btn-secondary" onclick="navigate('sites')">View All Sites</button>
         </div>
 
         ${activeSites.length === 0 ? `
           <div class="card empty-state" style="margin-bottom:24px;">
             <h3>No Active Sites Yet</h3>
-            <p>Add your first furniture contracting site to begin tracking expenses, quotations, and profit.</p>
+            <p>Add your first site to track expenses, quotations, and profit.</p>
             <button class="btn-primary" onclick="openSiteModal()">+ Add First Site</button>
           </div>
         ` : `
@@ -3376,10 +3734,7 @@
 
         <!-- Recent Transactions -->
         <div class="section-header">
-          <div>
-            <h2 class="section-title">Recent Transactions</h2>
-            <p class="section-subtitle">Latest 8 entries across all sites</p>
-          </div>
+          <h2 class="section-title">Recent Transactions</h2>
           <div style="display:flex; gap:8px;">
             <button class="btn-primary" onclick="openTxModal()">+ Add Entry</button>
             <button class="btn-secondary" onclick="navigate('ledger')">Full Ledger</button>
@@ -3553,10 +3908,7 @@
 
       return `
         <div class="section-header">
-          <div>
-            <h2 class="section-title" id="sitesCountTitle">Project Sites (${filtered.length})</h2>
-            <p class="section-subtitle">Manage quotations, variations, client balances, and profit</p>
-          </div>
+          <h2 class="section-title" id="sitesCountTitle">Project Sites (${filtered.length})</h2>
           <button class="btn-primary" onclick="openSiteModal()">+ Add New Site</button>
         </div>
 
@@ -3610,8 +3962,17 @@
       const catTotals = {};
       EXPENSE_CATEGORIES.forEach(c => catTotals[c] = 0);
       siteTxs.filter(t => t.type === 'expense').forEach(t => {
+        const src = getTxSourceInfo(t);
+        if (src && src.key === 'hajiri' && state.ext.hajiri) return;
+        if (src && src.key === 'andheri' && s.isAndheri && s.andheriInfo) return;
         catTotals[t.category] = (catTotals[t.category] || 0) + Number(t.amount || 0);
       });
+      if (s.autoHajiriCost > 0) {
+        catTotals['In-House Labor (Hajiri)'] = (catTotals['In-House Labor (Hajiri)'] || 0) + s.autoHajiriCost;
+      }
+      if (s.autoAndheriCost > 0) {
+        catTotals['Andheri Subcontractors'] = (catTotals['Andheri Subcontractors'] || 0) + s.autoAndheriCost;
+      }
       const breakdownItems = Object.entries(catTotals)
         .filter(([, amt]) => amt > 0)
         .sort((a, b) => b[1] - a[1]);
@@ -3656,9 +4017,9 @@
         <!-- 6-Card Financial KPI Grid -->
         <div class="kpi-grid-6">
           <div class="kpi-card accent-forest">
-            <div class="kpi-label">Original Quote</div>
+            <div class="kpi-label">${s.isAndheriAutoQuote ? 'Andheri Work Billing' : 'Original Quote'}</div>
             <div class="kpi-value text-forest">${formatINR(s.originalQuote)}</div>
-            <div class="kpi-meta">Initial agreed value</div>
+            <div class="kpi-meta">${s.isAndheriAutoQuote ? `${s.andheriInfo.doneDoors}D×₹${s.andheriInfo.clientRates.door} + ${s.andheriInfo.doneFrames}F×₹${s.andheriInfo.clientRates.frame}` : 'Agreed value'}</div>
           </div>
           <div class="kpi-card accent-gold">
             <div class="kpi-label">Net Billable</div>
@@ -3670,17 +4031,17 @@
           <div class="kpi-card accent-emerald">
             <div class="kpi-label">Client Received</div>
             <div class="kpi-value text-emerald">${formatINR(s.received)}</div>
-            <div class="kpi-meta">${s.collectionPct}% of Net Billable</div>
+            <div class="kpi-meta">${s.collectionPct}% collected</div>
           </div>
           <div class="kpi-card accent-terracotta">
             <div class="kpi-label">Total Expenses</div>
             <div class="kpi-value text-terracotta">${formatINR(s.expenses)}</div>
-            <div class="kpi-meta">Material, labor &amp; subcontracts</div>
+            <div class="kpi-meta">${s.autoHajiriCost > 0 ? `+${formatINR(s.autoHajiriCost)} Hajiri ` : ''}${s.autoAndheriCost > 0 ? `+${formatINR(s.autoAndheriCost)} Subcontractors` : (s.autoHajiriCost === 0 ? 'Logged expenses' : '')}</div>
           </div>
           <div class="kpi-card accent-gold">
-            <div class="kpi-label">Pending from Client</div>
+            <div class="kpi-label">Pending Client</div>
             <div class="kpi-value text-amber">${s.overpaid > 0 ? `Overpaid ${formatINR(s.overpaid)}` : formatINR(s.pending)}</div>
-            <div class="kpi-meta">${Math.abs(s.netBillable - s.received) < 0.005 ? 'Fully Settled' : 'Net Billable − Received'}</div>
+            <div class="kpi-meta">${Math.abs(s.netBillable - s.received) < 0.005 ? 'Settled' : 'Billable − Received'}</div>
           </div>
           <div class="kpi-card accent-emerald">
             <div class="kpi-label">Actual Profit</div>
@@ -3689,13 +4050,32 @@
           </div>
         </div>
 
-        <!-- Dedicated Quote Adjustments & Variations Section -->
+        ${(s.autoHajiriCost > 0 || s.autoAndheriCost > 0) ? `
+          <div class="card" style="padding:14px 18px; margin-bottom:20px; display:flex; flex-direction:column; gap:8px;">
+            <div style="font-size:0.86rem; font-weight:700; color:var(--emerald-deep);">Synced Business Costs &amp; Breakdown</div>
+            ${s.autoHajiriCost > 0 ? `
+              <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:0.78rem; color:var(--text-secondary);">
+                <strong>Hajiri Wages (${formatINR(s.autoHajiriCost)}):</strong>
+                ${Object.entries(s.autoHajiriByWorker).map(([wName, amt]) => `<span class="feed-chip">${escapeHTML(wName)}: <strong>${formatINR(amt)}</strong></span>`).join('')}
+              </div>
+            ` : ''}
+            ${s.autoAndheriCost > 0 && s.andheriInfo ? `
+              <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:0.78rem; color:var(--text-secondary);">
+                <strong>Subcontractors (${formatINR(s.autoAndheriCost)}):</strong>
+                <span class="feed-chip">Paid: <strong class="text-emerald">${formatINR(s.andheriInfo.totalPaid)}</strong></span>
+                <span class="feed-chip">Left: <strong class="text-terracotta">${formatINR(s.andheriInfo.totalBalance)}</strong></span>
+              </div>
+            ` : ''}
+            ${s.legacyExcluded > 0 ? `
+              <div style="font-size:0.73rem; color:var(--text-muted);">Note: ${formatINR(s.legacyExcluded)} in legacy Hajiri advance payouts is kept in transaction history and excluded from Expense Sum to avoid double-counting.</div>
+            ` : ''}
+          </div>
+        ` : ''}
+
+        <!-- Quote Adjustments & Variations -->
         <div class="card" style="padding: 18px 20px; margin-bottom: 20px;">
           <div class="section-header" style="margin-bottom: 12px;">
-            <div>
-              <h3 style="font-size:1rem; font-weight:700; color:var(--emerald-deep);">Quote Adjustments &amp; Variations (${siteAdjs.length})</h3>
-              <p class="section-subtitle">Track extra work additions and client deductions / write-offs without overwriting the original quote</p>
-            </div>
+            <h3 style="font-size:1rem; font-weight:700; color:var(--emerald-deep);">Quote Adjustments (${siteAdjs.length})</h3>
             <div style="display:flex; gap:8px;">
               <button class="btn-outline-emerald" onclick="openAdjModal(${escAttrJson(site.id)}, 'addition')">+ Extra Work</button>
               <button class="btn-outline-terracotta" onclick="openAdjModal(${escAttrJson(site.id)}, 'deduction')">− Deduction</button>
@@ -3871,19 +4251,53 @@
       else render();
     }
 
+    function toggleLedgerModes() {
+      state.ledgerShowModes = !state.ledgerShowModes;
+      render();
+    }
+
     function renderLedgerView() {
       const f = state.ledgerFilters;
       const allCategories = [...EXPENSE_CATEGORIES, ...PAYMENT_CATEGORIES];
       const filtered = getFilteredLedgerTransactions();
+      const modeTotals = {};
+      PAYMENT_MODES.forEach(m => modeTotals[m] = { payment: 0, expense: 0 });
+      filtered.forEach(t => {
+        const m = modeTotals[t.paymentMode] ? t.paymentMode : 'Cash';
+        if (t.type === 'payment') modeTotals[m].payment += Number(t.amount || 0);
+        else modeTotals[m].expense += Number(t.amount || 0);
+      });
 
       return `
         <div class="section-header">
-          <div>
-            <h2 class="section-title" id="ledgerCountTitle">Daily Ledger (${filtered.length})</h2>
-            <p class="section-subtitle">Search and filter all daily expenses and client payments</p>
+          <h2 class="section-title" id="ledgerCountTitle">Daily Ledger (${filtered.length})</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="ledgerDetailModeBtn" class="${state.ledgerShowModes ? 'btn-primary' : 'btn-secondary'}" onclick="toggleLedgerModes()">
+              💳 ${state.ledgerShowModes ? 'Hide Payment Modes' : 'Detail View (Payment Modes)'}
+            </button>
+            <button class="btn-secondary" onclick="resetLedgerFilters()">Reset Filters</button>
           </div>
-          <button class="btn-secondary" onclick="resetLedgerFilters()">Reset Filters</button>
         </div>
+
+        ${state.ledgerShowModes ? `
+          <div class="mode-strip">
+            ${PAYMENT_MODES.map(mode => {
+              const m = modeTotals[mode];
+              return `
+                <div class="mode-card">
+                  <div class="mode-header">
+                    <span>${mode}</span>
+                    <span style="font-size:0.74rem; color:var(--text-secondary);">Net: <strong>${formatINR(m.payment - m.expense)}</strong></span>
+                  </div>
+                  <div class="mode-nums">
+                    <span class="text-emerald">In: ${formatINR(m.payment)}</span>
+                    <span class="text-terracotta">Out: ${formatINR(m.expense)}</span>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        ` : ''}
 
         <div class="filter-bar">
           <input

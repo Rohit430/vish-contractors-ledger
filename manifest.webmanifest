@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "Vish Contractors — Site Ledger",
-  "short_name": "Site Ledger",
-  "description": "Furniture Contracting & Site Ledger for Vish Contractors",
+  "name": "VishLedger — Vish Contractors",
+  "short_name": "VishLedger",
+  "description": "VishLedger contracting & site khata for Vish Contractors",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
