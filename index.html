@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-10-01" />
+  <meta name="app-build" content="2026-12-10-02" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2748,7 +2748,7 @@
       }
       if (andOk || state.ext.andheri) {
         _slHasAndBaseline = true;
-        notifyAndheriPayoutsIfNeeded();
+        if (_slHasDbBaseline || !navigator.onLine) notifyAndheriPayoutsIfNeeded();
       }
 
       if (hjChanged || andChanged || !hjOk || !andOk) {
@@ -3006,6 +3006,7 @@
     const SL_SEEN_AND_PAYS_KEY = 'vish_sl_seen_and_pays_v1';
 
     function notifyAndheriPayoutsIfNeeded() {
+      if (!_slHasDbBaseline && navigator.onLine) return;
       const st = state.ext.andheri && state.ext.andheri.state;
       if (!st || !Array.isArray(st.payments)) return;
       const pays = st.payments;
@@ -3509,6 +3510,7 @@
           _slHasDbBaseline = true;
           syncSlNotifMetaToSw();
           if (_slHasHjBaseline || state.ext.hajiri) notifyUnassignedEntriesIfNeeded();
+          if (_slHasAndBaseline || state.ext.andheri) notifyAndheriPayoutsIfNeeded();
         } else {
           throw new Error((json && json.message) || 'Invalid Sheets response');
         }
