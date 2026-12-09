@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-09-02" />
+  <meta name="app-build" content="2026-12-09-03" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -480,21 +480,20 @@
     .hero-kpi-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 14px;
+      gap: 16px;
     }
 
     .hero-kpi {
-      background: rgba(255, 255, 255, 0.08);
-      border: 1px solid rgba(255, 255, 255, 0.12);
-      border-radius: var(--radius-md);
-      padding: 14px 16px;
+      padding: 4px 12px 4px 0;
+      border-right: 1px solid rgba(255, 255, 255, 0.12);
       display: flex;
       flex-direction: column;
-      gap: 4px;
+      gap: 3px;
     }
+    .hero-kpi:last-child { border-right: none; }
 
     .hero-kpi-label {
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.04em;
@@ -518,28 +517,25 @@
     }
 
     .hero-collections {
-      margin-top: 14px;
-      padding-top: 12px;
+      margin-top: 16px;
+      padding-top: 14px;
       border-top: 1px solid rgba(255, 255, 255, 0.12);
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      gap: 12px 24px;
     }
     @media (max-width: 680px) {
-      .hero-collections { grid-template-columns: 1fr; }
+      .hero-collections { grid-template-columns: 1fr; gap: 10px; }
+      .hero-kpi { border-right: none; padding: 4px 0; }
     }
     .hero-coll-item {
-      background: rgba(255, 255, 255, 0.07);
-      border: 1px solid rgba(255, 255, 255, 0.11);
-      border-radius: var(--radius-sm);
-      padding: 8px 11px;
       cursor: pointer;
-      transition: background 0.15s ease;
+      transition: opacity 0.15s ease;
     }
-    .hero-coll-item:hover { background: rgba(255, 255, 255, 0.13); }
+    .hero-coll-item:hover { opacity: 0.88; }
     .hero-coll-top {
       display: flex;
-      align-items: center;
+      align-items: baseline;
       justify-content: space-between;
       gap: 8px;
       font-size: 0.78rem;
@@ -547,8 +543,8 @@
     }
     .hero-coll-track {
       width: 100%;
-      height: 6px;
-      background: rgba(255, 255, 255, 0.16);
+      height: 5px;
+      background: rgba(255, 255, 255, 0.14);
       border-radius: var(--radius-full);
       overflow: hidden;
     }
@@ -3640,31 +3636,28 @@
             <div>
               <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
                 <h2 class="hero-title">Financial Overview</h2>
-                <span class="gold-pill" style="padding:2px 9px; font-size:0.7rem;">VishLedger</span>
+                <span style="font-size:0.72rem; font-weight:700; letter-spacing:0.04em; color:#F5D58E; opacity:0.9;">VishLedger</span>
               </div>
-              <p class="hero-sub">${isMonth ? `${escapeHTML(monthTitle)} &bull; ${g.monthRunningSitesCount} Running` : `${state.db.sites.length} Sites &bull; ${state.db.transactions.length} Entries`}</p>
+              <p class="hero-sub">${isMonth ? `${escapeHTML(monthTitle)} &bull; ${g.monthRunningSitesCount} Running` : `${state.db.sites.length} Sites &bull; Pending Clients ${formatINR(g.totalPending)}`}</p>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <div class="dash-scope-toggle" role="group" aria-label="Dashboard scope">
-                <button type="button" id="dashScopeMonthBtn" class="dash-scope-btn ${isMonth ? 'active' : ''}" onclick="setDashScope('month')">This Month</button>
-                <button type="button" id="dashScopeLifeBtn" class="dash-scope-btn ${!isMonth ? 'active' : ''}" onclick="setDashScope('lifetime')">Lifetime</button>
-              </div>
-              <button class="btn-gold" onclick="openSiteModal()">+ New Site</button>
+            <div class="dash-scope-toggle" role="group" aria-label="Dashboard scope">
+              <button type="button" id="dashScopeMonthBtn" class="dash-scope-btn ${isMonth ? 'active' : ''}" onclick="setDashScope('month')">This Month</button>
+              <button type="button" id="dashScopeLifeBtn" class="dash-scope-btn ${!isMonth ? 'active' : ''}" onclick="setDashScope('lifetime')">Lifetime</button>
             </div>
           </div>
 
           <div class="hero-kpi-grid">
             ${isMonth ? `
               <div class="hero-kpi">
-                <span class="hero-kpi-label">This Month Running</span>
+                <span class="hero-kpi-label">Running</span>
                 <span class="hero-kpi-val gold">${g.monthRunningSitesCount} Site${g.monthRunningSitesCount === 1 ? '' : 's'}</span>
               </div>
               <div class="hero-kpi">
-                <span class="hero-kpi-label">Monthly Received</span>
+                <span class="hero-kpi-label">Received</span>
                 <span class="hero-kpi-val emerald">${formatINR(g.monthReceived)}</span>
               </div>
               <div class="hero-kpi">
-                <span class="hero-kpi-label">Monthly Expenses</span>
+                <span class="hero-kpi-label">Expenses</span>
                 <span class="hero-kpi-val coral">${formatINR(g.monthExpenses)}</span>
               </div>
               <div class="hero-kpi">
@@ -3697,7 +3690,7 @@
                 <div class="hero-coll-item" onclick="navigate('siteDetail', ${escAttrJson(site.id)})">
                   <div class="hero-coll-top">
                     <span style="font-weight:700; color:#FFFFFF; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHTML(site.name)}</span>
-                    <span style="color:#F5D58E; font-weight:700; white-space:nowrap;">${stats.collectionPct}% (${formatINR(stats.received)} / ${formatINR(stats.netBillable)})</span>
+                    <span style="color:#E6EFE8; font-weight:600; white-space:nowrap; font-size:0.74rem;"><strong style="color:#F5D58E;">${stats.collectionPct}%</strong> &bull; ${formatINR(stats.received)} / ${formatINR(stats.netBillable)}</span>
                   </div>
                   <div class="hero-coll-track">
                     <div class="hero-coll-fill" style="width:${stats.collectionPct}%;"></div>
@@ -3706,16 +3699,6 @@
               `).join('')}
             </div>
           ` : ''}
-
-          <div class="dash-compare-bar">
-            ${isMonth ? `
-              <span><strong>Lifetime:</strong> In <strong>${formatINR(g.totalReceived)}</strong> &bull; Out <strong>${formatINR(g.totalExpenses)}</strong> &bull; Net <strong>${formatINR(g.netProfit)}</strong></span>
-              <span>Client Pending: <strong>${formatINR(g.totalPending)}</strong></span>
-            ` : `
-              <span><strong>This Month (${escapeHTML(g.monthYM)}):</strong> In <strong>${formatINR(g.monthReceived)}</strong> &bull; Out <strong>${formatINR(g.monthExpenses)}</strong> &bull; Net <strong>${formatINR(g.monthNet)}</strong></span>
-              <span>Net Billable: <strong>${formatINR(g.totalNetBillable)}</strong></span>
-            `}
-          </div>
         </section>
 
         ${renderConnectedBusinessFeed(g)}
@@ -3723,7 +3706,10 @@
         <!-- Active Sites Grid -->
         <div class="section-header">
           <h2 class="section-title">Active Sites (${activeSites.length})</h2>
-          <button class="btn-secondary" onclick="navigate('sites')">View All Sites</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-gold" style="padding:7px 13px; font-size:0.82rem;" onclick="openSiteModal()">+ New Site</button>
+            <button class="btn-secondary" onclick="navigate('sites')">View All</button>
+          </div>
         </div>
 
         ${activeSites.length === 0 ? `
@@ -3777,13 +3763,8 @@
                 ${s.hasAdjustments ? `<span class="badge-adjusted">Adjusted</span>` : ''}
                 ${budgetBadge}
               </div>
-              <div class="site-client">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-                ${escapeHTML(site.clientName)}
-              </div>
-              <div class="site-address">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg>
-                ${escapeHTML(site.address)}
+              <div class="site-address" style="margin-top:4px;">
+                ${escapeHTML(site.clientName)} &bull; ${escapeHTML(site.address)}
               </div>
             </div>
             <span class="status-pill ${statusClass}">${escapeHTML(site.status)}</span>
@@ -3791,37 +3772,22 @@
 
           <div class="site-metrics">
             <div class="site-metric-item">
-              <span>Net Billable</span>
+              <span>Billable</span>
               <strong class="text-forest">${formatINR(s.netBillable)}</strong>
             </div>
             <div class="site-metric-item">
-              <span>Received (Life)</span>
+              <span>Received</span>
               <strong class="text-emerald">${formatINR(s.received)}</strong>
             </div>
             <div class="site-metric-item">
-              <span>Pending</span>
-              <strong class="text-amber">${s.overpaid > 0 ? `Overpaid ${formatINR(s.overpaid)}` : formatINR(s.pending)}</strong>
+              <span>Expenses</span>
+              <strong class="text-terracotta">${formatINR(s.expenses)}</strong>
             </div>
           </div>
 
-          <div class="site-month-row">
-            <span>This Month: <strong class="text-emerald">In ${formatINR(s.monthReceived)}</strong> &bull; <strong class="text-terracotta">Out ${formatINR(s.monthExpenses)}</strong></span>
-            ${s.budget > 0 ? `<span>Budget: <strong>${formatINR(s.budget)}</strong></span>` : `<span class="${s.monthNet >= 0 ? 'text-emerald' : 'text-terracotta'}" style="font-weight:700;">Net ${formatINR(s.monthNet)}</span>`}
-          </div>
-
-          <div class="progress-wrap">
-            <div class="progress-label">
-              <span>Collection Progress (${s.collectionPct}%)</span>
-              <span>Expenses: <strong class="text-terracotta">${formatINR(s.expenses)}</strong></span>
-            </div>
-            <div class="progress-track">
-              <div class="progress-fill" style="width: ${s.collectionPct}%;"></div>
-            </div>
-          </div>
-
-          <div class="site-footer-row">
-            <span class="text-muted">Lifetime Profit: <strong class="${s.actualProfit >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(s.actualProfit)}</strong></span>
-            <span style="color: var(--emerald-deep); font-weight: 700;">Open Site &rarr;</span>
+          <div class="site-footer-row" style="padding-top:2px;">
+            <span class="text-muted">This Month: <strong class="text-emerald">+${formatINR(s.monthReceived)}</strong> / <strong class="text-terracotta">−${formatINR(s.monthExpenses)}</strong></span>
+            <span class="${s.actualProfit >= 0 ? 'text-emerald' : 'text-terracotta'}" style="font-weight:700;">Profit: ${formatINR(s.actualProfit)}</span>
           </div>
         </div>
       `;
