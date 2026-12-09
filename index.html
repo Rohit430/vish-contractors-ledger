@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-09-07" />
+  <meta name="app-build" content="2026-12-09-08" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2364,20 +2364,51 @@
       } catch (_) {}
     }
 
-    function pushSlAlert(title, body, tag) {
+    async function closeSlOSNotificationsByTag(tag) {
+      if (!tag) return;
+      try {
+        const reg = await getReadySlSwFast();
+        if (reg && typeof reg.getNotifications === 'function') {
+          const notifs = await reg.getNotifications({ tag: tag });
+          notifs.forEach(n => { try { n.close(); } catch (_) {} });
+        }
+      } catch (_) {}
+    }
+
+    function isStatefulSlAlertTag(tag) {
+      return Boolean(tag && (tag === 'sl-unassigned-site' || tag === 'sl-hj-pend' || tag.startsWith('sl-budget-')));
+    }
+
+    function doesAlertMatchStatefulTarget(a, tag, title) {
+      if (!a) return false;
+      if (a.tag && tag) return a.tag === tag;
+      if (tag === 'sl-unassigned-site') return a.title === 'Assign Site Needed (Hajiri)';
+      if (tag === 'sl-hj-pend') return a.title === 'Hajiri Approval Request';
+      if (tag && tag.startsWith('sl-budget-')) return a.title === title;
+      return false;
+    }
+
+    function pushSlAlert(title, body, tag, options) {
       const modalOpen = Boolean(document.getElementById('alertsModal')?.classList.contains('open'));
-      const list = loadSlAlerts();
+      const cleanTag = String(tag || '');
+      let list = loadSlAlerts();
+      if (isStatefulSlAlertTag(cleanTag)) {
+        list = list.filter(a => !doesAlertMatchStatefulTarget(a, cleanTag, title));
+      }
       list.unshift({
         id: generateId('al'),
         title: title,
         body: body,
+        tag: cleanTag,
         at: new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }),
         read: modalOpen
       });
       saveSlAlerts(list);
       updateSlAlertBadge();
       if (modalOpen) renderAlertsModalBody();
-      showSlOSNotification(title, body, tag);
+      if (!(options && options.silentOS)) {
+        showSlOSNotification(title, body, tag);
+      }
     }
 
     function urlBase64ToUint8Array(base64String) {
@@ -2609,6 +2640,7 @@
         syncSlNotifMetaToSw();
         if (!isLedgerBusyEditing()) render();
       }
+      if (hjOk || state.ext.hajiri) reconcileSolvedSlAlerts();
       if ((hjOk || state.ext.hajiri) && _slHasDbBaseline) notifyUnassignedEntriesIfNeeded();
       if (showToastOnDone) {
         if (hjOk && andOk) showToast('Refreshed Hajiri & Andheri live data.');
@@ -2738,14 +2770,115 @@
       return { bySite, unassignedWorkers, workerDays, totalAutoAssigned, totalUnassigned };
     }
 
+    function reconcileSolvedSlAlerts(opts) {
+      const fromMutation = Boolean(opts && opts.fromMutation);
+      const hasDb = fromMutation || _slHasDbBaseline || !navigator.onLine;
+      const hasHj = Boolean(state.ext.hajiri && Array.isArray(state.ext.hajiri.workers));
+      if (!hasDb && !hasHj) return;
+
+      let list = loadSlAlerts();
+      let changed = false;
+
+      if (hasHj) {
+        const hjSig = countHajiriSignals(state.ext.hajiri);
+        if (hjSig.pending === 0) {
+          const next = list.filter(a => !(a && (a.tag === 'sl-hj-pend' || a.title === 'Hajiri Approval Request')));
+          if (next.length !== list.length) {
+            list = next;
+            changed = true;
+          }
+          closeSlOSNotificationsByTag('sl-hj-pend');
+          closeSlOSNotificationsByTag('sl-hj-pending');
+        }
+      }
+
+      if (hasDb && hasHj) {
+        const alloc = computeHajiriAllocations();
+        const uWorkers = alloc.unassignedWorkers.filter(u => u.unassignedWage > 0 || !u.hasDefaultSite);
+        if (uWorkers.length === 0) {
+          const next = list.filter(a => !(a && (a.tag === 'sl-unassigned-site' || a.title === 'Assign Site Needed (Hajiri)')));
+          if (next.length !== list.length) {
+            list = next;
+            changed = true;
+          }
+          _lastUnassignedAlertSig = '';
+          closeSlOSNotificationsByTag('sl-unassigned-site');
+        } else {
+          const expectedBody = 'Pending site assignment: ' + uWorkers.map(u => `${u.name}${u.unassignedWage > 0 ? ' (' + formatINR(u.unassignedWage) + ')' : ''}`).join(', ');
+          const nextSig = uWorkers.map(u => u.id + ':' + Math.round(u.unassignedWage)).join(',');
+          list = list.map(a => {
+            if (a && (a.tag === 'sl-unassigned-site' || a.title === 'Assign Site Needed (Hajiri)') && a.body !== expectedBody) {
+              changed = true;
+              _lastUnassignedAlertSig = nextSig;
+              return Object.assign({}, a, { body: expectedBody, tag: 'sl-unassigned-site' });
+            }
+            return a;
+          });
+        }
+      }
+
+      if (hasDb) {
+        const alloc = hasHj ? computeHajiriAllocations() : { bySite: {} };
+        const andheri = computeAndheriSummary();
+        const andSiteId = resolveAndheriSiteId();
+        const activeBudgetSites = new Map();
+        state.db.sites.forEach(site => {
+          const s = getSiteStats(site, alloc, andheri, andSiteId);
+          if (site.status !== 'completed' && s.budget > 0 && s.budgetPct >= 85) {
+            activeBudgetSites.set(site.id, { site, stats: s });
+          }
+        });
+
+        try {
+          const bKey = 'vish_sl_budget_notifs_v1';
+          const seen = JSON.parse(localStorage.getItem(bKey) || '{}');
+          let seenChanged = false;
+          Object.keys(seen).forEach(sid => {
+            const active = activeBudgetSites.get(sid);
+            if (!active) {
+              delete seen[sid];
+              seenChanged = true;
+            } else if (seen[sid] === 'over' && active.stats.budgetPct < 100) {
+              seen[sid] = 'warn';
+              seenChanged = true;
+            }
+          });
+          if (seenChanged) localStorage.setItem(bKey, JSON.stringify(seen));
+        } catch (_) {}
+
+        list = list.filter(a => {
+          if (!a) return false;
+          const isBudgetTag = a.tag && a.tag.startsWith('sl-budget-');
+          const isBudgetTitle = !a.tag && a.title && a.title.startsWith('Budget Alert: ');
+          if (!isBudgetTag && !isBudgetTitle) return true;
+          const sid = isBudgetTag
+            ? a.tag.slice('sl-budget-'.length)
+            : (state.db.sites.find(s => 'Budget Alert: ' + s.name === a.title)?.id || '');
+          const stillActive = sid && activeBudgetSites.has(sid);
+          if (!stillActive) {
+            changed = true;
+            if (sid) closeSlOSNotificationsByTag('sl-budget-' + sid);
+            return false;
+          }
+          return true;
+        });
+      }
+
+      if (changed) {
+        saveSlAlerts(list);
+        updateSlAlertBadge();
+        if (document.getElementById('alertsModal')?.classList.contains('open')) {
+          renderAlertsModalBody();
+        }
+      }
+    }
+
     function notifyUnassignedEntriesIfNeeded() {
       if (!_slHasDbBaseline && navigator.onLine) return;
+      reconcileSolvedSlAlerts();
       const alloc = computeHajiriAllocations();
       const uWorkers = alloc.unassignedWorkers.filter(u => u.unassignedWage > 0 || !u.hasDefaultSite);
-      if (uWorkers.length === 0) {
-        _lastUnassignedAlertSig = '';
-        return;
-      }
+      if (uWorkers.length === 0) return;
       const sig = uWorkers.map(u => u.id + ':' + Math.round(u.unassignedWage)).join(',');
       if (!sig || sig === _lastUnassignedAlertSig) return;
       _lastUnassignedAlertSig = sig;
@@ -2759,6 +2892,7 @@
       if (siteId) state.db.meta.workerSites[workerId] = siteId;
       else delete state.db.meta.workerSites[workerId];
       saveDB();
+      reconcileSolvedSlAlerts({ fromMutation: true });
       if (siteId) checkSiteBudgetAlerts(siteId);
       render();
       showToast(siteId ? 'Worker assigned to site — wages synced!' : 'Worker site assignment cleared.');
@@ -2811,6 +2945,7 @@
       if (siteId) state.db.meta.workerDaySites[key] = siteId;
       else delete state.db.meta.workerDaySites[key];
       saveDB();
+      reconcileSolvedSlAlerts({ fromMutation: true });
       if (siteId) checkSiteBudgetAlerts(siteId);
       render();
       showToast('Date site updated.');
@@ -3491,6 +3626,7 @@
 
     function render() {
       _pendingRender = false;
+      reconcileSolvedSlAlerts();
       updateNavHighlights();
       const app = document.getElementById('app');
 
@@ -4503,6 +4639,7 @@
 
       if (payload.type === 'expense') checkSiteBudgetAlerts(siteId);
       saveDB();
+      reconcileSolvedSlAlerts({ fromMutation: true });
       closeModal('txModal');
       render();
     }
@@ -4519,6 +4656,7 @@
         () => {
           state.db.transactions = state.db.transactions.filter(t => t.id !== txId);
           saveDB();
+          reconcileSolvedSlAlerts({ fromMutation: true });
           showToast('Transaction deleted.');
           render();
         }
@@ -4659,6 +4797,7 @@
 
       checkSiteBudgetAlerts(payload.id);
       saveDB();
+      reconcileSolvedSlAlerts({ fromMutation: true });
       closeModal('siteModal');
       render();
     }
@@ -4676,6 +4815,7 @@
           if (state.ledgerFilters.siteId === siteId) state.ledgerFilters.siteId = 'ALL';
           if (state.selectedSiteId === siteId) state.selectedSiteId = null;
           saveDB();
+          reconcileSolvedSlAlerts({ fromMutation: true });
           showToast('Site deleted.');
           navigate('sites');
         }
