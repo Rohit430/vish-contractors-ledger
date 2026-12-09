@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-09-04" />
+  <meta name="app-build" content="2026-12-09-05" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -480,17 +480,18 @@
     .hero-kpi-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
+      gap: 14px;
     }
 
     .hero-kpi {
-      padding: 4px 12px 4px 0;
-      border-right: 1px solid rgba(255, 255, 255, 0.12);
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: var(--radius-md);
+      padding: 14px 16px;
       display: flex;
       flex-direction: column;
-      gap: 3px;
+      gap: 4px;
     }
-    .hero-kpi:last-child { border-right: none; }
 
     .hero-kpi-label {
       font-size: 0.72rem;
@@ -526,7 +527,6 @@
     }
     @media (max-width: 680px) {
       .hero-collections { grid-template-columns: 1fr; gap: 10px; }
-      .hero-kpi { border-right: none; padding: 4px 0; }
     }
     .hero-coll-item {
       cursor: pointer;
