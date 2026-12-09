@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vish-site-ledger-v16';
+const CACHE_NAME = 'vish-site-ledger-v17';
 const META_CACHE = 'sl-notif-meta-v1';
 const APP_SHELL = [
   './',
@@ -87,15 +87,16 @@ self.addEventListener('push', (event) => {
   try { data = event.data ? event.data.json() : {}; } catch (e) {
     data = { body: event.data ? event.data.text() : '' };
   }
-  const title = data.title || 'Vish Contractors — SiteLedger';
+  const title = data.title || 'VishLedger';
+  const resolvedUrl = data.url || (data.tag === 'sl-unassigned-site' ? './?action=assign' : './');
   event.waitUntil(
     self.registration.showNotification(title, {
-      body: data.body || 'New business update available.',
+      body: data.body || 'New update',
       icon: './icons/icon-192.png',
       badge: './icons/icon-192.png',
       tag: data.tag || 'sl-push',
       renotify: true,
-      data: { url: data.url || './' }
+      data: { url: resolvedUrl, tag: data.tag || '' }
     })
   );
 });
@@ -103,10 +104,14 @@ self.addEventListener('push', (event) => {
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const targetUrl = (event.notification.data && event.notification.data.url) || './';
+  const notifTag = (event.notification.data && event.notification.data.tag) || event.notification.tag || '';
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
       for (const client of list) {
         if (client.url.indexOf('/vish-contractors-ledger') !== -1 || client.url.indexOf(self.registration.scope) === 0) {
+          if (notifTag === 'sl-unassigned-site' || targetUrl.indexOf('action=assign') !== -1) {
+            try { client.postMessage({ type: 'SL_ALERT_ACTION', action: 'assign' }); } catch (_) {}
+          }
           if ('focus' in client) return client.focus();
         }
       }
@@ -152,13 +157,13 @@ self.addEventListener('periodicsync', (event) => {
         const oldUn = await self.registration.getNotifications({ tag: 'sl-unassigned-site' });
         oldUn.forEach((n) => n.close());
       } else if (nextUn !== prevUn) {
-        await self.registration.showNotification('Assign Site Needed (Hajiri)', {
-          body: `${unassigned.join(', ')} pending site assignment in VishLedger.`,
+        await self.registration.showNotification('Assign Site', {
+          body: unassigned.join(', '),
           icon: './icons/icon-192.png',
           badge: './icons/icon-192.png',
           tag: 'sl-unassigned-site',
           renotify: true,
-          data: { url: './' }
+          data: { url: './?action=assign', tag: 'sl-unassigned-site' }
         });
       }
       if (pend === 0) {
@@ -167,8 +172,8 @@ self.addEventListener('periodicsync', (event) => {
           oldPend.forEach((n) => n.close());
         }
       } else if (pend > prevPend) {
-        await self.registration.showNotification('SiteLedger: New Hajiri Approval', {
-          body: `${pend} worker attendance request(s) waiting in Hajiri.`,
+        await self.registration.showNotification('Hajiri Approval', {
+          body: `${pend} waiting`,
           icon: './icons/icon-192.png',
           badge: './icons/icon-192.png',
           tag: 'sl-hj-pending',

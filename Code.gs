@@ -392,15 +392,15 @@ function doPost(e) {
       if (unassignedNames.length > 0) {
         resH = dispatchSlPush_(
           ss,
-          'Assign Site Needed (Hajiri)',
-          unassignedNames.join(', ') + ' pending site assignment in VishLedger.',
+          'Assign Site',
+          unassignedNames.join(', '),
           'sl-unassigned-site'
         );
       } else if (attUp.length > 0) {
         resH = dispatchSlPush_(
           ss,
-          'Hajiri Wages Synced',
-          attUp.map(function(w) { return w.name || 'Worker'; }).join(', ') + ' attendance synced to site expenses.',
+          'Hajiri Synced',
+          attUp.map(function(w) { return w.name || 'Worker'; }).join(', '),
           'sl-hj-sync'
         );
       }
@@ -460,13 +460,13 @@ function doPost(e) {
         var latest = dbForPush.transactions[0];
         var amtLabel = '₹' + (Number(latest.amount) || 0).toLocaleString('en-IN');
         var kindTitle = latest.type === 'payment'
-          ? (amtLabel + ' Client Payment Received')
-          : (amtLabel + ' Expense Recorded');
+          ? (amtLabel + ' Received')
+          : (amtLabel + ' Expense');
         var siteMatch = (dbForPush.sites || []).filter(function(s) { return s.id === latest.siteId; })[0];
-        var siteLabel = siteMatch ? siteMatch.name : 'Project Site';
-        dispatchSlPush_(ss, kindTitle, siteLabel + ' • ' + (latest.category || 'Entry') + ' (' + (latest.paymentMode || 'Cash') + ')', 'sl-tx');
+        var siteLabel = siteMatch ? siteMatch.name : 'Site';
+        dispatchSlPush_(ss, kindTitle, siteLabel + ' • ' + (latest.category || 'Entry'), 'sl-tx');
       } else {
-        dispatchSlPush_(ss, 'SiteLedger Synced', dbForPush.sites.length + ' sites • ' + nextTx + ' ledger entries updated.', 'sl-sync');
+        dispatchSlPush_(ss, 'Ledger Synced', dbForPush.sites.length + ' sites • ' + nextTx + ' entries', 'sl-sync');
       }
     } catch (_) {}
   }

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-09-08" />
+  <meta name="app-build" content="2026-12-09-09" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -586,6 +586,42 @@
       display: flex;
       flex-direction: column;
       gap: 9px;
+      transition: box-shadow 0.25s ease;
+    }
+    .pending-assign-banner.pulse-focus {
+      box-shadow: 0 0 0 4px rgba(183, 134, 40, 0.28);
+    }
+    .sl-alert-row {
+      width: 100%;
+      text-align: left;
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-sage);
+      font: inherit;
+      color: inherit;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+    button.sl-alert-row { cursor: pointer; }
+    button.sl-alert-row:hover {
+      background: var(--emerald-tint);
+      border-color: var(--emerald-border);
+    }
+    .sl-alert-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .sl-alert-act {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--emerald-deep);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
 
     /* ==========================================================================
@@ -1960,22 +1996,19 @@
   <div id="alertsModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('alertsModal')">
     <div class="modal-box" style="max-width: 460px;">
       <div class="modal-header">
-        <h2>🔔 Notifications &amp; Live Alerts</h2>
+        <h2>🔔 Alerts</h2>
         <button class="icon-btn" onclick="closeModal('alertsModal')" aria-label="Close">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
         </button>
       </div>
-      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; border-radius:10px; background:var(--emerald-tint); border:1px solid var(--emerald-border); flex-wrap:wrap;">
-          <div>
-            <div id="slNotifPermLabel" style="font-size:0.84rem; font-weight:700; color:var(--emerald-deep);">Alerts Status</div>
-            <div style="font-size:0.74rem; color:var(--text-secondary);">Hajiri approvals, advances, Andheri &amp; Ledger changes</div>
-          </div>
-          <button type="button" id="slNotifEnableBtn" class="btn-primary" style="padding:7px 12px; font-size:0.78rem;" onclick="enableSiteLedgerAlerts()">🔔 Enable OS Alerts</button>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:10px;">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; border-radius:10px; background:var(--emerald-tint); border:1px solid var(--emerald-border); flex-wrap:wrap;">
+          <div id="slNotifPermLabel" style="font-size:0.82rem; font-weight:700; color:var(--emerald-deep);">Alerts</div>
+          <button type="button" id="slNotifEnableBtn" class="btn-primary" style="padding:6px 11px; font-size:0.76rem;" onclick="enableSiteLedgerAlerts()">🔔 Enable Alerts</button>
         </div>
         <div style="display:flex; align-items:center; justify-content:space-between;">
-          <span style="font-size:0.78rem; font-weight:700; color:var(--text-secondary);">Recent Activity Alerts</span>
-          <button type="button" class="btn-secondary" style="padding:4px 9px; font-size:0.72rem;" onclick="clearSlAlerts()">Clear Log</button>
+          <span style="font-size:0.76rem; font-weight:700; color:var(--text-secondary);">Active &amp; Recent</span>
+          <button type="button" class="btn-secondary" style="padding:4px 9px; font-size:0.72rem;" onclick="clearSlAlerts()">Clear</button>
         </div>
         <div id="slAlertsList" style="display:flex; flex-direction:column; gap:8px; max-height:280px; overflow-y:auto;"></div>
       </div>
@@ -2346,13 +2379,14 @@
 
     async function showSlOSNotification(title, body, tag) {
       if (getSlNotifPerm() !== 'granted') return;
+      const targetUrl = tag === 'sl-unassigned-site' ? './?action=assign' : './';
       const opts = {
         body: body || '',
         icon: './icons/icon-192.png',
         badge: './icons/icon-192.png',
         tag: tag || 'sl-alert',
         renotify: true,
-        data: { url: './' }
+        data: { url: targetUrl }
       };
       try {
         const reg = await getReadySlSwFast();
@@ -2382,9 +2416,13 @@
     function doesAlertMatchStatefulTarget(a, tag, title) {
       if (!a) return false;
       if (a.tag && tag) return a.tag === tag;
-      if (tag === 'sl-unassigned-site') return a.title === 'Assign Site Needed (Hajiri)';
-      if (tag === 'sl-hj-pend') return a.title === 'Hajiri Approval Request';
-      if (tag && tag.startsWith('sl-budget-')) return a.title === title;
+      if (tag === 'sl-unassigned-site') return a.title === 'Assign Site' || a.title === 'Assign Site Needed (Hajiri)';
+      if (tag === 'sl-hj-pend') return a.title === 'Hajiri Approval' || a.title === 'Hajiri Approval Request';
+      if (tag && tag.startsWith('sl-budget-')) {
+        const sid = tag.slice('sl-budget-'.length);
+        const sObj = getSiteById(sid);
+        return a.title === title || a.title === ('Budget Alert: ' + (sObj ? sObj.name : ''));
+      }
       return false;
     }
 
@@ -2492,6 +2530,62 @@
       renderAlertsModalBody();
     }
 
+    function getSlAlertAction(a) {
+      if (!a) return null;
+      const t = String(a.tag || '');
+      const title = String(a.title || '');
+      if (t === 'sl-unassigned-site' || title === 'Assign Site' || title === 'Assign Site Needed (Hajiri)') {
+        return { label: 'Assign →', kind: 'assign' };
+      }
+      if (t.startsWith('sl-budget-') || title.startsWith('Budget Alert: ') || title.endsWith(' Budget')) {
+        const sid = t.startsWith('sl-budget-')
+          ? t.slice('sl-budget-'.length)
+          : (state.db.sites.find(s => ('Budget Alert: ' + s.name === title) || (s.name + ' Budget' === title))?.id || '');
+        if (sid && getSiteById(sid)) return { label: 'Open Site →', kind: 'site', siteId: sid };
+        return null;
+      }
+      if (t === 'sl-hj-pend' || t === 'sl-hj-adv' || (!t && title.startsWith('Hajiri'))) {
+        return { label: 'Open Hajiri ↗', kind: 'external', url: 'https://rohit430.github.io/vish-contractors-hajiri/' };
+      }
+      if (t === 'sl-and-doors' || t === 'sl-and-pay' || (!t && title.startsWith('Andheri'))) {
+        return { label: 'Open Andheri ↗', kind: 'external', url: 'https://rohit430.github.io/andheri-site-doors/' };
+      }
+      if (t === 'sl-remote-sync' || title === 'Ledger Synced' || title === 'SiteLedger Updated') {
+        return { label: 'Open Ledger →', kind: 'ledger' };
+      }
+      return null;
+    }
+
+    function focusPendingAssignTarget() {
+      const target = document.querySelector('.pending-assign-banner') || document.querySelector('.worker-assign-list');
+      if (!target) return;
+      try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (_) {}
+      target.classList.add('pulse-focus');
+      setTimeout(() => target.classList.remove('pulse-focus'), 1600);
+      const sel = target.querySelector('select');
+      if (sel) setTimeout(() => { try { sel.focus(); } catch (_) {} }, 250);
+    }
+
+    function handleSlAlertClick(alertId) {
+      const list = loadSlAlerts();
+      const item = list.find(x => x && x.id === alertId);
+      const act = getSlAlertAction(item);
+      if (!act) return;
+      saveSlAlerts(list.map(x => (x && x.id === alertId) ? Object.assign({}, x, { read: true }) : x));
+      updateSlAlertBadge();
+      closeModal('alertsModal');
+      if (act.kind === 'assign') {
+        navigate('dashboard');
+        setTimeout(focusPendingAssignTarget, 80);
+      } else if (act.kind === 'site' && act.siteId) {
+        navigate('siteDetail', act.siteId);
+      } else if (act.kind === 'ledger') {
+        navigate('ledger');
+      } else if (act.kind === 'external' && act.url) {
+        window.open(act.url, '_blank', 'noopener');
+      }
+    }
+
     function renderAlertsModalBody() {
       const permLbl = document.getElementById('slNotifPermLabel');
       const btn = document.getElementById('slNotifEnableBtn');
@@ -2499,28 +2593,35 @@
       const perm = getSlNotifPerm();
       if (permLbl) {
         permLbl.textContent = perm === 'granted'
-          ? 'Notifications Enabled'
-          : (perm === 'denied' ? 'Blocked in Browser Settings' : (perm === 'unsupported' ? 'Not Supported on This Browser' : 'Notifications Not Enabled Yet'));
+          ? 'Alerts On'
+          : (perm === 'denied' ? 'Blocked in Browser Settings' : (perm === 'unsupported' ? 'Not Supported' : 'Alerts Off'));
       }
       if (btn) {
         btn.style.display = (perm === 'granted' || perm === 'unsupported') ? 'none' : 'inline-flex';
-        btn.textContent = perm === 'denied' ? '🔔 Blocked — Enable in Site Settings' : '🔔 Enable OS Alerts';
+        btn.textContent = perm === 'denied' ? '🔔 Blocked' : '🔔 Enable Alerts';
       }
       if (!listEl) return;
       const list = loadSlAlerts();
       if (list.length === 0) {
-        listEl.innerHTML = '<div style="font-size:0.8rem; color:var(--text-muted); padding:14px; text-align:center;">No alerts recorded yet. Remote Hajiri, Andheri &amp; Ledger updates appear here.</div>';
+        listEl.innerHTML = '<div style="font-size:0.8rem; color:var(--text-muted); padding:14px; text-align:center;">No alerts</div>';
         return;
       }
-      listEl.innerHTML = list.map(a => `
-        <div style="padding:9px 11px; border-radius:9px; background:var(--bg-subtle); border:1px solid var(--border-sage);">
-          <div style="display:flex; justify-content:space-between; gap:8px;">
+      listEl.innerHTML = list.map(a => {
+        const act = getSlAlertAction(a);
+        const inner = `
+          <div style="display:flex; justify-content:space-between; gap:8px; width:100%;">
             <strong style="font-size:0.8rem; color:var(--text-primary);">${escapeHTML(a.title)}</strong>
             <span style="font-size:0.68rem; color:var(--text-muted); white-space:nowrap;">${escapeHTML(a.at)}</span>
           </div>
-          <div style="font-size:0.75rem; color:var(--text-secondary); margin-top:2px;">${escapeHTML(a.body)}</div>
-        </div>
-      `).join('');
+          <div class="sl-alert-foot">
+            <span style="font-size:0.75rem; color:var(--text-secondary);">${escapeHTML(a.body)}</span>
+            ${act ? `<span class="sl-alert-act">${escapeHTML(act.label)}</span>` : ''}
+          </div>
+        `;
+        return act
+          ? `<button type="button" class="sl-alert-row" data-alert-id="${escapeHTML(a.id)}" onclick="handleSlAlertClick(${escAttrJson(a.id)})">${inner}</button>`
+          : `<div class="sl-alert-row">${inner}</div>`;
+      }).join('');
     }
 
     function countHajiriSignals(hjObj) {
@@ -2541,7 +2642,7 @@
         const sum = computeAndheriSummary();
         const st = andheriWrapper && andheriWrapper.state;
         const pays = (st && Array.isArray(st.payments)) ? st.payments.length : 0;
-        return { done: sum ? sum.doneDoors : 0, payments: pays };
+        return { done: sum ? sum.doneDoors : 0, totalDoors: sum ? sum.totalDoors : 652, payments: pays };
       } finally {
         state.ext.andheri = prevExt;
       }
@@ -2617,10 +2718,10 @@
       if (hjChanged && _slHasHjBaseline) {
         const nextHj = countHajiriSignals(state.ext.hajiri);
         if (nextHj.pending > prevHj.pending) {
-          pushSlAlert('Hajiri Approval Request', `${nextHj.pending} attendance request(s) waiting in Hajiri.`, 'sl-hj-pend');
+          pushSlAlert('Hajiri Approval', `${nextHj.pending} waiting`, 'sl-hj-pend');
         }
         if (nextHj.advances > prevHj.advances) {
-          pushSlAlert('New Hajiri Advance (Liya)', `${nextHj.advances - prevHj.advances} new advance entry recorded in Hajiri.`, 'sl-hj-adv');
+          pushSlAlert('Hajiri Advance', `${nextHj.advances - prevHj.advances} new`, 'sl-hj-adv');
         }
       }
       if (hjOk || state.ext.hajiri) _slHasHjBaseline = true;
@@ -2628,10 +2729,10 @@
       if (andChanged && _slHasAndBaseline) {
         const nextAnd = countAndheriSignals(state.ext.andheri);
         if (nextAnd.done !== prevAnd.done) {
-          pushSlAlert('Andheri Doors Progress', `Doors updated: ${nextAnd.done} completed.`, 'sl-and-doors');
+          pushSlAlert('Andheri Doors', `${nextAnd.done} / ${nextAnd.totalDoors} done`, 'sl-and-doors');
         }
         if (nextAnd.payments > prevAnd.payments) {
-          pushSlAlert('Andheri Payment Logged', 'A new subcontractor payment was logged in Andheri Doors.', 'sl-and-pay');
+          pushSlAlert('Andheri Payout', 'New payment logged', 'sl-and-pay');
         }
       }
       if (andOk || state.ext.andheri) _slHasAndBaseline = true;
@@ -2641,7 +2742,14 @@
         if (!isLedgerBusyEditing()) render();
       }
       if (hjOk || state.ext.hajiri) reconcileSolvedSlAlerts();
-      if ((hjOk || state.ext.hajiri) && _slHasDbBaseline) notifyUnassignedEntriesIfNeeded();
+      if ((hjOk || state.ext.hajiri) && _slHasDbBaseline) {
+        notifyUnassignedEntriesIfNeeded();
+        if (window._pendingAssignFocus) {
+          window._pendingAssignFocus = false;
+          navigate('dashboard');
+          setTimeout(focusPendingAssignTarget, 80);
+        }
+      }
       if (showToastOnDone) {
         if (hjOk && andOk) showToast('Refreshed Hajiri & Andheri live data.');
         else if (hjOk || andOk) showToast('Partially refreshed (one external feed unavailable).');
@@ -2782,7 +2890,7 @@
       if (hasHj) {
         const hjSig = countHajiriSignals(state.ext.hajiri);
         if (hjSig.pending === 0) {
-          const next = list.filter(a => !(a && (a.tag === 'sl-hj-pend' || a.title === 'Hajiri Approval Request')));
+          const next = list.filter(a => !(a && (a.tag === 'sl-hj-pend' || a.title === 'Hajiri Approval' || a.title === 'Hajiri Approval Request')));
           if (next.length !== list.length) {
             list = next;
             changed = true;
@@ -2796,7 +2904,7 @@
         const alloc = computeHajiriAllocations();
         const uWorkers = alloc.unassignedWorkers.filter(u => u.unassignedWage > 0 || !u.hasDefaultSite);
         if (uWorkers.length === 0) {
-          const next = list.filter(a => !(a && (a.tag === 'sl-unassigned-site' || a.title === 'Assign Site Needed (Hajiri)')));
+          const next = list.filter(a => !(a && (a.tag === 'sl-unassigned-site' || a.title === 'Assign Site' || a.title === 'Assign Site Needed (Hajiri)')));
           if (next.length !== list.length) {
             list = next;
             changed = true;
@@ -2804,13 +2912,13 @@
           _lastUnassignedAlertSig = '';
           closeSlOSNotificationsByTag('sl-unassigned-site');
         } else {
-          const expectedBody = 'Pending site assignment: ' + uWorkers.map(u => `${u.name}${u.unassignedWage > 0 ? ' (' + formatINR(u.unassignedWage) + ')' : ''}`).join(', ');
+          const expectedBody = uWorkers.map(u => `${u.name}${u.unassignedWage > 0 ? ' (' + formatINR(u.unassignedWage) + ')' : ''}`).join(', ');
           const nextSig = uWorkers.map(u => u.id + ':' + Math.round(u.unassignedWage)).join(',');
           list = list.map(a => {
-            if (a && (a.tag === 'sl-unassigned-site' || a.title === 'Assign Site Needed (Hajiri)') && a.body !== expectedBody) {
+            if (a && (a.tag === 'sl-unassigned-site' || a.title === 'Assign Site' || a.title === 'Assign Site Needed (Hajiri)') && (a.body !== expectedBody || a.title !== 'Assign Site')) {
               changed = true;
               _lastUnassignedAlertSig = nextSig;
-              return Object.assign({}, a, { body: expectedBody, tag: 'sl-unassigned-site' });
+              return Object.assign({}, a, { title: 'Assign Site', body: expectedBody, tag: 'sl-unassigned-site' });
             }
             return a;
           });
@@ -2849,11 +2957,11 @@
         list = list.filter(a => {
           if (!a) return false;
           const isBudgetTag = a.tag && a.tag.startsWith('sl-budget-');
-          const isBudgetTitle = !a.tag && a.title && a.title.startsWith('Budget Alert: ');
+          const isBudgetTitle = !a.tag && a.title && (a.title.startsWith('Budget Alert: ') || a.title.endsWith(' Budget'));
           if (!isBudgetTag && !isBudgetTitle) return true;
           const sid = isBudgetTag
             ? a.tag.slice('sl-budget-'.length)
-            : (state.db.sites.find(s => 'Budget Alert: ' + s.name === a.title)?.id || '');
+            : (state.db.sites.find(s => ('Budget Alert: ' + s.name === a.title) || (s.name + ' Budget' === a.title))?.id || '');
           const stillActive = sid && activeBudgetSites.has(sid);
           if (!stillActive) {
             changed = true;
@@ -2883,7 +2991,7 @@
       if (!sig || sig === _lastUnassignedAlertSig) return;
       _lastUnassignedAlertSig = sig;
       const namesList = uWorkers.map(u => `${u.name}${u.unassignedWage > 0 ? ' (' + formatINR(u.unassignedWage) + ')' : ''}`).join(', ');
-      pushSlAlert('Assign Site Needed (Hajiri)', 'Pending site assignment: ' + namesList, 'sl-unassigned-site');
+      pushSlAlert('Assign Site', namesList, 'sl-unassigned-site');
     }
 
     function setHajiriWorkerSite(workerId, siteId) {
@@ -3324,7 +3432,7 @@
           setOfflineIndicator(false);
           if (nextSnap !== _lastDbSnap) {
             if (_slHasDbBaseline && isSilent) {
-              pushSlAlert('SiteLedger Updated', `${nextDb.sites.length} sites • ${nextDb.transactions.length} ledger entries`, 'sl-remote-sync');
+              pushSlAlert('Ledger Synced', `${nextDb.sites.length} sites • ${nextDb.transactions.length} entries`, 'sl-remote-sync');
             }
             state.db = nextDb;
             _lastDbSnap = nextSnap;
@@ -3428,9 +3536,9 @@
         seen[site.id] = level;
         localStorage.setItem(key, JSON.stringify(seen));
         const msg = level === 'over'
-          ? `${site.name}: Expenses (${formatINR(s.expenses)}) exceeded ${formatINR(s.budget)} budget (${s.budgetPct}%).`
-          : `${site.name}: Expenses reached ${s.budgetPct}% of ${formatINR(s.budget)} budget.`;
-        pushSlAlert('Budget Alert: ' + site.name, msg, 'sl-budget-' + site.id);
+          ? `Over ${s.budgetPct}% • ${formatINR(s.expenses)} / ${formatINR(s.budget)}`
+          : `${s.budgetPct}% used • ${formatINR(s.expenses)} / ${formatINR(s.budget)}`;
+        pushSlAlert(site.name + ' Budget', msg, 'sl-budget-' + site.id);
       } catch (_) {}
     }
 
@@ -3876,7 +3984,7 @@
         ${alloc.unassignedWorkers.length > 0 && state.db.sites.length > 0 ? `
           <div class="pending-assign-banner">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
-              <strong style="font-size:0.86rem; color:var(--gold-dark);">🔔 ${alloc.unassignedWorkers.length} Hajiri Worker${alloc.unassignedWorkers.length === 1 ? '' : 's'} Pending Site Assignment (${formatINR(alloc.totalUnassigned)})</strong>
+              <strong style="font-size:0.86rem; color:var(--gold-dark);">🔔 ${alloc.unassignedWorkers.length} Worker${alloc.unassignedWorkers.length === 1 ? '' : 's'} Need Site (${formatINR(alloc.totalUnassigned)})</strong>
             </div>
             <div style="display:flex; flex-direction:column; gap:6px;">
               ${alloc.unassignedWorkers.map(u => `
@@ -5058,6 +5166,12 @@
           _reloadedForSw = true;
           window.location.reload();
         });
+        navigator.serviceWorker.addEventListener('message', (ev) => {
+          if (ev && ev.data && ev.data.type === 'SL_ALERT_ACTION' && ev.data.action === 'assign') {
+            navigate('dashboard');
+            setTimeout(focusPendingAssignTarget, 80);
+          }
+        });
         navigator.serviceWorker.register('./sw.js').then((reg) => {
           _swReg = reg;
           reg.update().catch(() => {});
@@ -5068,6 +5182,13 @@
       updateSlAlertBadge();
       loadDB();
       hydrateExternalCaches();
+      try {
+        const sp = new URLSearchParams(window.location.search);
+        if (sp.get('action') === 'assign') {
+          window._pendingAssignFocus = true;
+          window.history.replaceState({}, '', window.location.pathname + window.location.hash);
+        }
+      } catch (_) {}
       setOfflineIndicator(!navigator.onLine);
       render();
       if (state.pendingSync && navigator.onLine) {
