@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vish-site-ledger-v14';
+const CACHE_NAME = 'vish-site-ledger-v15';
 const META_CACHE = 'sl-notif-meta-v1';
 const APP_SHELL = [
   './',
@@ -128,16 +128,35 @@ self.addEventListener('periodicsync', (event) => {
       if (!res.ok) return;
       const hj = await res.json();
       const workers = Array.isArray(hj && hj.workers) ? hj.workers : [];
+      const wSites = (meta && meta.workerSites && typeof meta.workerSites === 'object') ? meta.workerSites : {};
       let pend = 0;
+      const unassigned = [];
       workers.forEach((w) => {
         if (!w || w.isClosed) return;
         const p = w.pendingAttendance || {};
         Object.keys(p).forEach((k) => { if (p[k] !== null && p[k] !== undefined) pend++; });
+        const hasAtt = w.attendance && Object.keys(w.attendance).length > 0;
+        if (!wSites[w.id] && hasAtt) {
+          unassigned.push(String(w.nameEn || w.name || w.nameHi || 'Worker'));
+        }
       });
       const prevPend = meta.lastPendingCount || 0;
-      if (pend !== prevPend) {
+      const prevUn = meta.lastUnassignedSig || '';
+      const nextUn = unassigned.join(',');
+      if (pend !== prevPend || nextUn !== prevUn) {
         meta.lastPendingCount = pend;
+        meta.lastUnassignedSig = nextUn;
         await mCache.put('./_notif_meta.json', new Response(JSON.stringify(meta)));
+      }
+      if (unassigned.length > 0 && nextUn !== prevUn) {
+        await self.registration.showNotification('Assign Site Needed (Hajiri)', {
+          body: `${unassigned.join(', ')} pending site assignment in VishLedger.`,
+          icon: './icons/icon-192.png',
+          badge: './icons/icon-192.png',
+          tag: 'sl-unassigned-site',
+          renotify: true,
+          data: { url: './' }
+        });
       }
       if (pend > prevPend) {
         await self.registration.showNotification('SiteLedger: New Hajiri Approval', {

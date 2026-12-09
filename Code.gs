@@ -374,6 +374,39 @@ function doPost(e) {
       return jsonResponse_({ status: 'ok', result: res });
     }
 
+    if (body && body.action === 'hajiriEvent') {
+      var propsH = PropertiesService.getScriptProperties();
+      var secretH = String(propsH.getProperty('PUSH_RELAY_SECRET') || PUSH_RELAY_SECRET || '').trim();
+      if (secretH && String(body.secret || '') !== secretH) {
+        return jsonResponse_({ status: 'error', message: 'Unauthorized' });
+      }
+      var metaH = readMetaConfig_(ss);
+      var wSitesH = metaH.workerSites || {};
+      var added = Array.isArray(body.addedWorkers) ? body.addedWorkers : [];
+      var attUp = Array.isArray(body.attUpdates) ? body.attUpdates : [];
+      var unassignedMap = {};
+      added.forEach(function(w) { if (w && w.id && !wSitesH[w.id]) unassignedMap[w.id] = w.name || 'Worker'; });
+      attUp.forEach(function(w) { if (w && w.id && !wSitesH[w.id]) unassignedMap[w.id] = w.name || 'Worker'; });
+      var unassignedNames = Object.keys(unassignedMap).map(function(id) { return unassignedMap[id]; });
+      var resH = null;
+      if (unassignedNames.length > 0) {
+        resH = dispatchSlPush_(
+          ss,
+          'Assign Site Needed (Hajiri)',
+          unassignedNames.join(', ') + ' pending site assignment in VishLedger.',
+          'sl-unassigned-site'
+        );
+      } else if (attUp.length > 0) {
+        resH = dispatchSlPush_(
+          ss,
+          'Hajiri Wages Synced',
+          attUp.map(function(w) { return w.name || 'Worker'; }).join(', ') + ' attendance synced to site expenses.',
+          'sl-hj-sync'
+        );
+      }
+      return jsonResponse_({ status: 'ok', unassignedCount: unassignedNames.length, push: resH });
+    }
+
     if (body && body.action === 'restore') {
       if (body.slot !== 'old' && body.slot !== 'oldOld') {
         return jsonResponse_({ status: 'error', message: 'Invalid restore slot' });
