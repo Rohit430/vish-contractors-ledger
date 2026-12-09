@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-09-01" />
+  <meta name="app-build" content="2026-12-09-02" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2597,12 +2597,15 @@
       const ws = (m.workerSites && typeof m.workerSites === 'object') ? Object.assign({}, m.workerSites) : {};
       const wds = (m.workerDaySites && typeof m.workerDaySites === 'object') ? Object.assign({}, m.workerDaySites) : {};
       const cr = (m.andheriClientRates && typeof m.andheriClientRates === 'object') ? m.andheriClientRates : {};
+      const legacyDoor = Number(cr.door) > 0 ? Number(cr.door) : 800;
       return {
         workerSites: ws,
         workerDaySites: wds,
         andheriSiteId: String(m.andheriSiteId || ''),
         andheriClientRates: {
-          door: Number(cr.door) > 0 ? Number(cr.door) : 800,
+          main: Number(cr.main) > 0 ? Number(cr.main) : legacyDoor,
+          bedroom: Number(cr.bedroom) > 0 ? Number(cr.bedroom) : legacyDoor,
+          bathroom: Number(cr.bathroom) > 0 ? Number(cr.bathroom) : 750,
           frame: Number(cr.frame) > 0 ? Number(cr.frame) : 500
         }
       };
@@ -2916,7 +2919,7 @@
       const isDoneDoor = d => Boolean(d && ((d.steps && d.steps.door) ? d.steps.door.done : (typeof d.done === 'boolean' ? d.done : (d.hung && d.handle && d.lock && d.stopper))));
       const stepKeys = ['door', 'frame', 'handle', 'lock', 'magnet'];
 
-      let totalDoors = 0, doneDoors = 0, doneFrames = 0, neededFrames = 0, monthEarned = 0;
+      let totalDoors = 0, doneDoors = 0, doneFrames = 0, neededFrames = 0, monthEarned = 0, clientDoorsBilling = 0;
       for (let f = 1; f <= 22; f++) {
         const fl = st.floors[f];
         if (!fl || !fl.flats) continue;
@@ -2935,7 +2938,11 @@
           list.forEach(d => {
             totalDoors++;
             const doorComplete = isDoneDoor(d);
-            if (doorComplete) doneDoors++;
+            if (doorComplete) {
+              doneDoors++;
+              const cDoorRate = d.type === 'bathroom' ? clientRates.bathroom : (d.type === 'main' ? clientRates.main : clientRates.bedroom);
+              clientDoorsBilling += cDoorRate;
+            }
             const hasSteps = Boolean(d && d.steps && typeof d.steps === 'object');
             if (hasSteps) {
               if (d.steps.frame && d.steps.frame.done) doneFrames++;
@@ -2966,7 +2973,6 @@
       const subList = Object.values(bySub);
       const totalEarned = subList.reduce((acc, s) => acc + s.earned, 0);
       const totalPaid = subList.reduce((acc, s) => acc + s.paid, 0);
-      const clientDoorsBilling = doneDoors * clientRates.door;
       const clientFramesBilling = doneFrames * clientRates.frame;
       return {
         totalDoors,
@@ -3287,9 +3293,7 @@
         .filter(a => a.type === 'deduction')
         .reduce((s, a) => s + Number(a.amount || 0), 0);
 
-      const manualQuote = Number(site.quotation || 0);
-      const autoAndheriQuote = (isAndheri && andheri && manualQuote === 0) ? andheri.totalClientWorkValue : 0;
-      const originalQuote = manualQuote > 0 ? manualQuote : autoAndheriQuote;
+      const originalQuote = Number(site.quotation || 0);
       const netBillable = originalQuote + extraWork - deductions;
       const ym = todayISO().slice(0, 7);
 
@@ -3345,13 +3349,13 @@
       const pending = rawPending > 0 ? rawPending : 0;
       const overpaid = rawPending < 0 ? Math.abs(rawPending) : 0;
       const actualProfit = received - expenses;
+      const projectedProfit = budget > 0 ? (netBillable - budget) : (netBillable - expenses);
+      const projectedBasis = budget > 0 ? 'Net Billable − Budget' : 'Net Billable − Expenses';
       const collectionPct = netBillable > 0 ? Math.min(100, Math.round((received / netBillable) * 100)) : 0;
 
       return {
         originalQuote,
-        manualQuote,
         isAndheri,
-        isAndheriAutoQuote: isAndheri && manualQuote === 0 && Boolean(andheri),
         andheriInfo: isAndheri ? andheri : null,
         extraWork,
         deductions,
@@ -3373,6 +3377,8 @@
         pending,
         overpaid,
         actualProfit,
+        projectedProfit,
+        projectedBasis,
         collectionPct,
         hasAdjustments: siteAdjs.length > 0
       };
@@ -3579,7 +3585,7 @@
                   <div class="val text-emerald">${andheri.doneDoors} / ${andheri.totalDoors} (${andheri.pct}%)</div>
                 </div>
                 <div class="feed-mini-kpi">
-                  <div class="lbl">Client Bill Value</div>
+                  <div class="lbl">Completed Value</div>
                   <div class="val" style="color:var(--emerald-deep);">${formatINR(andheri.totalClientWorkValue)}</div>
                 </div>
               </div>
@@ -3593,7 +3599,7 @@
                   <div class="breakdown-bar-fill" style="width:${andheri.pct}%;"></div>
                 </div>
                 <div style="font-size:0.72rem; color:var(--text-secondary); margin-top:4px;">
-                  Frames Done: <strong>${andheri.doneFrames}</strong>${andheri.neededFrames > 0 ? (' / ' + andheri.neededFrames) : ''} &bull; Pratik: ₹${andheri.clientRates.door}/door + ₹${andheri.clientRates.frame}/frame
+                  Frames Done: <strong>${andheri.doneFrames}/${andheri.totalDoors}</strong> &bull; Client: ₹${andheri.clientRates.bedroom} Bed/Main, ₹${andheri.clientRates.bathroom} Bath, ₹${andheri.clientRates.frame} Frame
                 </div>
               </div>
 
@@ -3992,7 +3998,7 @@
                 ${s.budgetState === 'over' ? `<span class="budget-pill over">Over Budget (${s.budgetPct}%)</span>` : (s.budgetState === 'warn' ? `<span class="budget-pill warn">${s.budgetPct}% of Budget Used</span>` : '')}
               </div>
               <div style="margin-top:6px; font-size:0.88rem; color:var(--text-secondary);">
-                <strong>Client:</strong> ${escapeHTML(site.clientName)} &nbsp;&bull;&nbsp; <strong>Address:</strong> ${escapeHTML(site.address)}
+                <strong>Client:</strong> ${escapeHTML(site.clientName)} &nbsp;&bull;&nbsp; <strong>Address:</strong> ${escapeHTML(site.address)} &nbsp;&bull;&nbsp; <strong>Original Quote:</strong> <strong style="color:var(--emerald-deep);">${formatINR(s.originalQuote)}</strong>
                 ${s.budget > 0 ? ` &nbsp;&bull;&nbsp; <strong>Expense Budget:</strong> ${formatINR(s.budget)} (${s.budgetPct}%)` : ''}
               </div>
               <div style="margin-top:6px; font-size:0.8rem; color:var(--text-secondary);">
@@ -4014,13 +4020,8 @@
           </div>
         </div>
 
-        <!-- 6-Card Financial KPI Grid -->
+        <!-- 6-Card Financial KPI Grid (Uniform across all sites) -->
         <div class="kpi-grid-6">
-          <div class="kpi-card accent-forest">
-            <div class="kpi-label">${s.isAndheriAutoQuote ? 'Andheri Work Billing' : 'Original Quote'}</div>
-            <div class="kpi-value text-forest">${formatINR(s.originalQuote)}</div>
-            <div class="kpi-meta">${s.isAndheriAutoQuote ? `${s.andheriInfo.doneDoors}D×₹${s.andheriInfo.clientRates.door} + ${s.andheriInfo.doneFrames}F×₹${s.andheriInfo.clientRates.frame}` : 'Agreed value'}</div>
-          </div>
           <div class="kpi-card accent-gold">
             <div class="kpi-label">Net Billable</div>
             <div class="kpi-value text-forest">${formatINR(s.netBillable)}</div>
@@ -4047,6 +4048,11 @@
             <div class="kpi-label">Actual Profit</div>
             <div class="kpi-value ${s.actualProfit >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(s.actualProfit)}</div>
             <div class="kpi-meta">Received − Expenses</div>
+          </div>
+          <div class="kpi-card accent-forest">
+            <div class="kpi-label">Projected Profit</div>
+            <div class="kpi-value ${s.projectedProfit >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(s.projectedProfit)}</div>
+            <div class="kpi-meta">${escapeHTML(s.projectedBasis)}</div>
           </div>
         </div>
 

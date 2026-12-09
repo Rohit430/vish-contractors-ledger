@@ -207,7 +207,7 @@ function writeCache_(jsonStr) {
 }
 
 function readMetaConfig_(ss) {
-  var def = { workerSites: {}, workerDaySites: {}, andheriSiteId: '', andheriClientRates: { door: 800, frame: 500 } };
+  var def = { workerSites: {}, workerDaySites: {}, andheriSiteId: '', andheriClientRates: { main: 800, bedroom: 800, bathroom: 750, frame: 500 } };
   try {
     var sheet = ss.getSheetByName('Config');
     if (!sheet || sheet.getLastRow() < 1) return def;
@@ -222,7 +222,7 @@ function readMetaConfig_(ss) {
             andheriSiteId: String(parsed.andheriSiteId || ''),
             andheriClientRates: parsed.andheriClientRates && typeof parsed.andheriClientRates === 'object'
               ? parsed.andheriClientRates
-              : { door: 800, frame: 500 }
+              : { main: 800, bedroom: 800, bathroom: 750, frame: 500 }
           };
         }
       }
