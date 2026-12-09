@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-09-09" />
+  <meta name="app-build" content="2026-12-09-10" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -3141,12 +3141,13 @@
 
     function getAndheriSubStepRate(st, subId, doorType, stepKey, workDate) {
       if (!subId) return 0;
+      if (stepKey === 'handle' || stepKey === 'lock' || stepKey === 'magnet') return 0;
       const legacyRates = (st && st.doorRates) || { main: 0, bedroom: 0, bathroom: 0 };
       const subs = Array.isArray(st && st.subcontractors) ? st.subcontractors : [];
       const sub = subs.find(s => s.id === subId);
-      const def = { main: 450, bedroom: 450, bathroom: 350, frame: 300, handle: 50, lock: 60, magnet: 40 };
+      const def = { main: 600, bedroom: 600, bathroom: 500, frame: 300, handle: 0, lock: 0, magnet: 0 };
       const fb = (legacyRates.main || legacyRates.bedroom || legacyRates.bathroom)
-        ? { main: Math.max(0, (Number(legacyRates.main) || 0) - 150), bedroom: Math.max(0, (Number(legacyRates.bedroom) || 0) - 150), bathroom: Math.max(0, (Number(legacyRates.bathroom) || 0) - 150), frame: 300, handle: 50, lock: 60, magnet: 40 }
+        ? { main: Math.max(0, Number(legacyRates.main) || 0), bedroom: Math.max(0, Number(legacyRates.bedroom) || 0), bathroom: Math.max(0, Number(legacyRates.bathroom) || 0), frame: 300, handle: 0, lock: 0, magnet: 0 }
         : def;
       let card = (sub && sub.rates && typeof sub.rates === 'object') ? sub.rates : fb;
       if (sub && Array.isArray(sub.rateHistory) && sub.rateHistory.length > 0 && workDate) {
@@ -3155,7 +3156,13 @@
         sorted.forEach(h => { if (String(h.effectiveFrom || '0000-00-00') <= workDate) chosen = h; });
         if (chosen && chosen.rates) card = chosen.rates;
       }
-      if (stepKey === 'door') return Number(card[doorType]) || 0;
+      if (stepKey === 'door') {
+        const baseVal = Number(card[doorType]) || 0;
+        const hwBonus = (Number(card.handle) > 0 ? Number(card.handle) : 0)
+          + (Number(card.lock) > 0 ? Number(card.lock) : 0)
+          + (Number(card.magnet) > 0 ? Number(card.magnet) : 0);
+        return baseVal + hwBonus;
+      }
       return Number(card[stepKey]) || 0;
     }
 
