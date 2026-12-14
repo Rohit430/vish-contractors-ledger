@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-10-06" />
+  <meta name="app-build" content="2026-12-14-01" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -198,20 +198,13 @@
       width: 38px;
       height: 38px;
       flex-shrink: 0;
-      border-radius: 50%;
-      overflow: hidden;
-      border: 1.5px solid rgba(212, 175, 55, 0.72);
-      background: #0F2F24;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #D9B45B 0%, #9B7423 100%);
+      color: #0D3B2E;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
-    }
-    .brand-icon img {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-      display: block;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.22);
     }
 
     .brand-text h1 {
@@ -1688,10 +1681,14 @@
   <header class="top-nav">
     <div class="brand" onclick="navigate('dashboard')">
       <div class="brand-icon">
-        <img src="./icons/logo.png" alt="Vish Contractors" />
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+          <polyline points="9 22 9 12 15 12 15 22"></polyline>
+        </svg>
       </div>
       <div class="brand-text">
-        <h1>Vish Contractors</h1>
+        <h1>VishLedger</h1>
+        <span>by Vish Contractors</span>
       </div>
     </div>
 
@@ -4140,10 +4137,7 @@
         <section class="hero-panel">
           <div class="hero-top-row">
             <div>
-              <div style="display:flex; align-items:center; gap:9px; flex-wrap:wrap;">
-                <h2 class="hero-title">Financial Overview</h2>
-                <span style="font-size:0.72rem; font-weight:700; letter-spacing:0.04em; color:#F5D58E; opacity:0.9;">VishLedger</span>
-              </div>
+              <h2 class="hero-title">Financial Overview</h2>
               <p class="hero-sub">${isMonth ? `${escapeHTML(monthTitle)} &bull; ${g.monthRunningSitesCount} Running` : `${state.db.sites.length} Sites &bull; Pending Clients ${formatINR(g.totalPending)}`}</p>
             </div>
             <div class="dash-scope-toggle" role="group" aria-label="Dashboard scope">
