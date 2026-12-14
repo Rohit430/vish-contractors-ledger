@@ -408,13 +408,6 @@ function doPost(e) {
           unassignedNames.join(', '),
           'sl-unassigned-site'
         );
-      } else if (attUp.length > 0) {
-        resH = dispatchSlPush_(
-          ss,
-          'Hajiri Synced',
-          attUp.map(function(w) { return w.name || 'Worker'; }).join(', '),
-          'sl-hj-sync'
-        );
       }
       return jsonResponse_({ status: 'ok', unassignedCount: unassignedNames.length, push: resH });
     }
@@ -428,10 +421,8 @@ function doPost(e) {
       var metaA = readMetaConfig_(ss);
       var andSite = resolveAndheriSiteFromDb_(ss, metaA);
       var newPays = Array.isArray(body.newPayments) ? body.newPayments : [];
-      var doneDelta = Number(body.doneDelta) || 0;
-      var nDone = Number(body.nDone) || 0;
       var resA = null;
-      if (newPays.length > 0) {
+      if (newPays.length > 0 && !andSite) {
         var totalPayAmt = 0;
         var namesMap = {};
         newPays.forEach(function(p) {
@@ -440,13 +431,7 @@ function doPost(e) {
         });
         var who = Object.keys(namesMap).join(', ') || 'Subcontractor';
         var amtLabel = '₹' + Math.round(totalPayAmt).toLocaleString('en-IN');
-        if (andSite) {
-          resA = dispatchSlPush_(ss, amtLabel + ' Paid • ' + who, 'Assigned to ' + andSite.name, 'sl-and-pay');
-        } else {
-          resA = dispatchSlPush_(ss, 'Assign Site • ' + amtLabel + ' Paid', who + ' (Andheri Doors)', 'sl-and-assign');
-        }
-      } else if (doneDelta > 0) {
-        resA = dispatchSlPush_(ss, 'Andheri Doors', nDone + ' / 652 done' + (andSite ? ' • ' + andSite.name : ''), 'sl-and-doors');
+        resA = dispatchSlPush_(ss, 'Assign Site • ' + amtLabel + ' Paid', who + ' (Andheri Doors)', 'sl-and-assign');
       }
       return jsonResponse_({ status: 'ok', assignedSite: andSite ? andSite.name : '', push: resA });
     }
@@ -482,41 +467,19 @@ function doPost(e) {
       return jsonResponse_({ status: 'error', message: 'Missing Sites/Transactions/Adjustments payload' });
     }
 
-    var prevForPush = null;
-    var dbForPush = null;
-    var senderEp = (body && body.senderEndpoint) ? String(body.senderEndpoint) : '';
     var dbObj = {
       sites: body.sites,
       transactions: body.transactions,
       adjustments: body.adjustments,
       meta: (body.meta && typeof body.meta === 'object') ? body.meta : readMetaConfig_(ss)
     };
-    prevForPush = commitWithBackups_(ss, dbObj);
-    dbForPush = dbObj;
+    commitWithBackups_(ss, dbObj);
   } catch (err) {
     return jsonResponse_({ status: 'error', message: err.message });
   } finally {
     try { lock.releaseLock(); } catch (_) {}
   }
 
-  if (prevForPush && dbForPush) {
-    try {
-      var prevTx = Array.isArray(prevForPush.transactions) ? prevForPush.transactions.length : 0;
-      var nextTx = Array.isArray(dbForPush.transactions) ? dbForPush.transactions.length : 0;
-      if (nextTx > prevTx && dbForPush.transactions[0]) {
-        var latest = dbForPush.transactions[0];
-        var amtLabel = '₹' + (Number(latest.amount) || 0).toLocaleString('en-IN');
-        var kindTitle = latest.type === 'payment'
-          ? (amtLabel + ' Received')
-          : (amtLabel + ' Expense');
-        var siteMatch = (dbForPush.sites || []).filter(function(s) { return s.id === latest.siteId; })[0];
-        var siteLabel = siteMatch ? siteMatch.name : 'Site';
-        dispatchSlPush_(ss, kindTitle, siteLabel + ' • ' + (latest.category || 'Entry'), 'sl-tx', senderEp);
-      } else {
-        dispatchSlPush_(ss, 'Ledger Synced', dbForPush.sites.length + ' sites • ' + nextTx + ' entries', 'sl-sync', senderEp);
-      }
-    } catch (_) {}
-  }
   return jsonResponse_({ status: 'ok', updatedAt: new Date().toISOString() });
 }
 
@@ -604,10 +567,9 @@ function dispatchSlPush_(ss, title, body, tag, excludeEndpoint) {
 function sendAllSlSamples_(ss) {
   var ts = Date.now();
   return [
-    dispatchSlPush_(ss, '₹25,000 Client Payment Received', 'Sample Site • Running Bill (UPI)', 'sl-sample-pay-' + ts),
-    dispatchSlPush_(ss, 'Budget Warning (90%) — Sample Site', 'Expenses reached ₹45,000 of ₹50,000 budget.', 'sl-sample-budget-' + ts),
-    dispatchSlPush_(ss, 'Hajiri Approval Waiting', '2 worker attendance requests waiting for review.', 'sl-sample-hj-' + ts),
-    dispatchSlPush_(ss, 'Andheri Doors Updated', '215 of 652 doors marked complete (33%).', 'sl-sample-and-' + ts)
+    dispatchSlPush_(ss, 'Assign Site', 'Sample Worker (needs site assignment in VishLedger)', 'sl-unassigned-site'),
+    dispatchSlPush_(ss, 'Assign Site • ₹15,000 Paid', 'Sample Subcontractor (Andheri Doors)', 'sl-and-assign'),
+    dispatchSlPush_(ss, 'Budget Warning (90%) — Sample Site', 'Expenses reached ₹45,000 of ₹50,000 budget.', 'sl-sample-budget-' + ts)
   ];
 }
 

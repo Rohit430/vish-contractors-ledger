@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-14-01" />
+  <meta name="app-build" content="2026-12-14-02" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2513,7 +2513,7 @@
       }
       if (nextPerm === 'granted') {
         await syncSlNotifMetaToSw(true);
-        await showSlOSNotification('SiteLedger Alerts Active', 'You will get alerts for Hajiri approvals, advances & Andheri updates.', 'sl-alerts-test');
+        await showSlOSNotification('SiteLedger Alerts Active', 'You will only get alerts when action is needed in VishLedger (site assignment or budget).', 'sl-alerts-test');
         closeModal('alertsModal');
         showToast('Notifications enabled!');
       } else {
@@ -2742,23 +2742,8 @@
         })()
       ];
       await Promise.all(jobs);
-      if (hjChanged && _slHasHjBaseline) {
-        const nextHj = countHajiriSignals(state.ext.hajiri);
-        if (nextHj.pending > prevHj.pending) {
-          pushSlAlert('Hajiri Approval', `${nextHj.pending} waiting`, 'sl-hj-pend');
-        }
-        if (nextHj.advances > prevHj.advances) {
-          pushSlAlert('Hajiri Advance', `${nextHj.advances - prevHj.advances} new`, 'sl-hj-adv');
-        }
-      }
       if (hjOk || state.ext.hajiri) _slHasHjBaseline = true;
 
-      if (andChanged && _slHasAndBaseline) {
-        const nextAnd = countAndheriSignals(state.ext.andheri);
-        if (nextAnd.done !== prevAnd.done) {
-          pushSlAlert('Andheri Doors', `${nextAnd.done} / ${nextAnd.totalDoors} done`, 'sl-and-doors');
-        }
-      }
       if (andOk || state.ext.andheri) {
         _slHasAndBaseline = true;
         if (_slHasDbBaseline || !navigator.onLine) notifyAndheriPayoutsIfNeeded();
@@ -2915,18 +2900,15 @@
       let list = loadSlAlerts();
       let changed = false;
 
-      if (hasHj) {
-        const hjSig = countHajiriSignals(state.ext.hajiri);
-        if (hjSig.pending === 0) {
-          const next = list.filter(a => !(a && (a.tag === 'sl-hj-pend' || a.title === 'Hajiri Approval' || a.title === 'Hajiri Approval Request')));
-          if (next.length !== list.length) {
-            list = next;
-            changed = true;
-          }
-          closeSlOSNotificationsByTag('sl-hj-pend');
-          closeSlOSNotificationsByTag('sl-hj-pending');
-        }
+      // Keep VishLedger alerts strictly actionable: prune informational / non-VishLedger alerts
+      const noiseTags = new Set(['sl-hj-pend', 'sl-hj-pending', 'sl-hj-adv', 'sl-and-doors', 'sl-and-pay', 'sl-remote-sync']);
+      const noiseTitles = new Set(['Hajiri Approval', 'Hajiri Approval Request', 'Hajiri Advance', 'Andheri Doors', 'Ledger Synced']);
+      const filteredActionable = list.filter(a => !(a && (noiseTags.has(String(a.tag || '')) || (!a.tag && noiseTitles.has(String(a.title || ''))))));
+      if (filteredActionable.length !== list.length) {
+        list = filteredActionable;
+        changed = true;
       }
+      ['sl-hj-pend', 'sl-hj-pending', 'sl-hj-adv', 'sl-and-doors', 'sl-and-pay', 'sl-remote-sync'].forEach(t => closeSlOSNotificationsByTag(t));
 
       if (hasDb && hasHj) {
         const alloc = computeHajiriAllocations();
@@ -3042,9 +3024,7 @@
           const whoList = Array.from(new Set(newPays.map(p => subNameMap[String(p.subcontractorId || '')] || 'Subcontractor'))).join(', ');
           const andSiteId = resolveAndheriSiteId();
           const andSite = andSiteId ? getSiteById(andSiteId) : null;
-          if (andSite) {
-            pushSlAlert(`${formatINR(totalAmt)} Paid • ${whoList}`, `Assigned to ${andSite.name}`, 'sl-and-pay');
-          } else {
+          if (!andSite) {
             pushSlAlert(`Assign Site • ${formatINR(totalAmt)} Paid`, `${whoList} (Andheri Doors)`, 'sl-and-assign');
           }
         }
@@ -3508,9 +3488,6 @@
           const nextSnap = JSON.stringify(nextDb);
           setOfflineIndicator(false);
           if (nextSnap !== _lastDbSnap) {
-            if (_slHasDbBaseline && isSilent) {
-              pushSlAlert('Ledger Synced', `${nextDb.sites.length} sites • ${nextDb.transactions.length} entries`, 'sl-remote-sync');
-            }
             state.db = nextDb;
             _lastDbSnap = nextSnap;
             recordTwoStageBackup(nextDb);

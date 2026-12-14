@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vish-site-ledger-v25';
+const CACHE_NAME = 'vish-site-ledger-v26';
 const META_CACHE = 'sl-notif-meta-v1';
 const APP_SHELL = [
   './',
@@ -140,8 +140,7 @@ self.addEventListener('periodicsync', (event) => {
         if (!w || w.isClosed) return;
         const p = w.pendingAttendance || {};
         Object.keys(p).forEach((k) => { if (p[k] !== null && p[k] !== undefined) pend++; });
-        const hasAtt = w.attendance && Object.keys(w.attendance).length > 0;
-        if (!wSites[w.id] && hasAtt) {
+        if (!wSites[w.id]) {
           unassigned.push(String(w.nameEn || w.name || w.nameHi || 'Worker'));
         }
       });
@@ -166,20 +165,9 @@ self.addEventListener('periodicsync', (event) => {
           data: { url: './?action=assign', tag: 'sl-unassigned-site' }
         });
       }
-      if (pend === 0) {
-        for (const t of ['sl-hj-pend', 'sl-hj-pending']) {
-          const oldPend = await self.registration.getNotifications({ tag: t });
-          oldPend.forEach((n) => n.close());
-        }
-      } else if (pend > prevPend) {
-        await self.registration.showNotification('Hajiri Approval', {
-          body: `${pend} waiting`,
-          icon: './icons/icon-192.png',
-          badge: './icons/icon-192.png',
-          tag: 'sl-hj-pending',
-          renotify: true,
-          data: { url: './' }
-        });
+      for (const t of ['sl-hj-pend', 'sl-hj-pending']) {
+        const oldPend = await self.registration.getNotifications({ tag: t });
+        oldPend.forEach((n) => n.close());
       }
     } catch (_) {}
   })());
