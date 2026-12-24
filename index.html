@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-24-04" />
+  <meta name="app-build" content="2026-12-24-05" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -2198,7 +2198,7 @@
               <option value="__BALANCE_ADJ__">💰 Cash / Bank Opening or Adjustment</option>
               <option value="__NON_WORK__">🏠 Personal / Non-Work Expense</option>
               <option value="__SHARED_ACTIVE__">⛽ Shared Expense (Split Active Sites)</option>
-              <option value="__FINANCE_TRANSFER__">🏦 Sent to Family Finance</option>
+              <option value="__FINANCE_TRANSFER__">🏦 Transfer Excess Fund (to Finance App)</option>
             </select>
           </div>
 
@@ -2278,7 +2278,7 @@
       [BALANCE_ADJ_SITE_ID]: ['Opening Cash Balance', 'Opening Bank Balance', 'Cash / Bank Correction'],
       [NON_WORK_SITE_ID]: ['Home / Family Expense', 'Machine / Tool', 'Personal / Misc', 'Misc'],
       [SHARED_SITE_ID]: ['Transport / Petrol', 'Tools / Shared', 'Misc'],
-      [FINANCE_TRANSFER_SITE_ID]: ['To Finance App', 'Bank / FD Allocation', 'Investment Fund']
+      [FINANCE_TRANSFER_SITE_ID]: ['To Finance App', 'Bank Account Transfer', 'Fixed Deposit (FD)', 'Investment Fund']
     };
 
     const PAYMENT_CATEGORIES = [
@@ -4553,7 +4553,7 @@
         { key: 'balance', label: `Cash/Bank Adj (${cashflowTxs.filter(t => t.siteId === BALANCE_ADJ_SITE_ID).length})` },
         { key: 'personal', label: `Non-Work (${cashflowTxs.filter(t => t.siteId === NON_WORK_SITE_ID).length})` },
         { key: 'shared', label: `Shared Split (${cashflowTxs.filter(t => t.siteId === SHARED_SITE_ID).length})` },
-        { key: 'finance', label: `To Finance (${cashflowTxs.filter(t => t.siteId === FINANCE_TRANSFER_SITE_ID).length})` },
+        { key: 'finance', label: `Fund Transfers (${cashflowTxs.filter(t => t.siteId === FINANCE_TRANSFER_SITE_ID).length})` },
         { key: 'owner', label: `Sanjay (${cashflowTxs.filter(t => t._isOwnerAutoPaid).length})` }
       ];
 
@@ -5391,7 +5391,7 @@
             <option value="${BALANCE_ADJ_SITE_ID}" ${f.siteId === BALANCE_ADJ_SITE_ID ? 'selected' : ''}>💰 Cash / Bank Adj</option>
             <option value="${SHARED_SITE_ID}" ${f.siteId === SHARED_SITE_ID ? 'selected' : ''}>⛽ Shared (Active Sites)</option>
             <option value="${NON_WORK_SITE_ID}" ${f.siteId === NON_WORK_SITE_ID ? 'selected' : ''}>🏠 Non-Work / Personal</option>
-            <option value="${FINANCE_TRANSFER_SITE_ID}" ${f.siteId === FINANCE_TRANSFER_SITE_ID ? 'selected' : ''}>🏦 Sent to Finance</option>
+            <option value="${FINANCE_TRANSFER_SITE_ID}" ${f.siteId === FINANCE_TRANSFER_SITE_ID ? 'selected' : ''}>🏦 Fund Transfers</option>
             ${hasUnassignedExt ? `<option value="UNASSIGNED" ${f.siteId === 'UNASSIGNED' ? 'selected' : ''}>Unassigned Site</option>` : ''}
             ${state.db.sites.map(s => `<option value="${escapeHTML(s.id)}" ${f.siteId === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
           </select>
@@ -5400,6 +5400,7 @@
             <option value="hajiri" ${f.source === 'hajiri' ? 'selected' : ''}>From Hajiri</option>
             <option value="andheri" ${f.source === 'andheri' ? 'selected' : ''}>From Andheri</option>
             <option value="owner" ${f.source === 'owner' ? 'selected' : ''}>Owner Auto-Paid</option>
+            <option value="finance" ${f.source === 'finance' ? 'selected' : ''}>Fund Transfers</option>
             <option value="manual" ${f.source === 'manual' ? 'selected' : ''}>Manual</option>
           </select>
           <select class="form-select" onchange="state.ledgerFilters.type = this.value; render();">
