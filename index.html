@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-24-07" />
+  <meta name="app-build" content="2026-12-24-08" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1323,6 +1323,21 @@
       gap: 10px;
     }
 
+    .feed-kpi-trio {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 560px) {
+      .feed-kpi-trio {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .feed-kpi-trio > :last-child {
+        grid-column: 1 / -1;
+      }
+    }
+
     .feed-mini-kpi {
       background: var(--bg-subtle);
       border: 1px solid var(--border-sage);
@@ -1975,6 +1990,7 @@
             <label class="form-label">Payment Mode *</label>
             <div class="mode-pills" id="txModePills">
               <button type="button" class="mode-pill-btn" data-mode="Cash" onclick="setTxMode('Cash')">Cash</button>
+              <button type="button" class="mode-pill-btn" data-mode="Wallet (Dad)" onclick="setTxMode('Wallet (Dad)')">Dad Wallet</button>
               <button type="button" class="mode-pill-btn" data-mode="UPI" onclick="setTxMode('UPI')">UPI</button>
               <button type="button" class="mode-pill-btn" data-mode="Bank Transfer" onclick="setTxMode('Bank Transfer')">Bank</button>
               <button type="button" class="mode-pill-btn" data-mode="Cheque" onclick="setTxMode('Cheque')">Cheque</button>
@@ -2229,7 +2245,7 @@
           <div class="form-group">
             <label class="form-label" for="cfScope">Cashflow Type *</label>
             <select id="cfScope" class="form-select" onchange="onCfScopeChange(this.value)" required>
-              <option value="__BALANCE_ADJ__">💰 Cash / Bank Opening or Adjustment</option>
+              <option value="__BALANCE_ADJ__">💰 Cash / Wallet / Bank Opening or Adjustment</option>
               <option value="__NON_WORK__">🏠 Personal / Non-Work Expense</option>
               <option value="__SHARED_ACTIVE__">⛽ Shared Expense (Split Selected Sites)</option>
               <option value="__FINANCE_TRANSFER__">🏦 Transfer Excess Fund (to Finance App)</option>
@@ -2266,6 +2282,7 @@
             <label class="form-label">Payment Mode *</label>
             <div class="mode-pills" id="cfModePills">
               <button type="button" class="mode-pill-btn" data-mode="Cash" onclick="setCfMode('Cash')">Cash</button>
+              <button type="button" class="mode-pill-btn" data-mode="Wallet (Dad)" onclick="setCfMode('Wallet (Dad)')">Dad Wallet</button>
               <button type="button" class="mode-pill-btn" data-mode="UPI" onclick="setCfMode('UPI')">UPI</button>
               <button type="button" class="mode-pill-btn" data-mode="Bank Transfer" onclick="setCfMode('Bank Transfer')">Bank</button>
               <button type="button" class="mode-pill-btn" data-mode="Cheque" onclick="setCfMode('Cheque')">Cheque</button>
@@ -2314,7 +2331,7 @@
     ];
 
     const CASHFLOW_CATEGORIES = {
-      [BALANCE_ADJ_SITE_ID]: ['Opening Cash Balance', 'Opening Bank Balance', 'Cash / Bank Correction'],
+      [BALANCE_ADJ_SITE_ID]: ['Opening Cash Balance', 'Opening Wallet Balance (Dad)', 'Opening Bank Balance', 'Cash / Wallet / Bank Correction'],
       [NON_WORK_SITE_ID]: ['Home / Family Expense', 'Machine / Tool', 'Personal / Misc', 'Misc'],
       [SHARED_SITE_ID]: ['Transport / Petrol', 'Tools / Shared', 'Misc'],
       [FINANCE_TRANSFER_SITE_ID]: ['To Finance App', 'Bank Account Transfer', 'Fixed Deposit (FD)', 'Investment Fund']
@@ -2327,7 +2344,7 @@
       'Extra Work Payment'
     ];
 
-    const PAYMENT_MODES = ['Cash', 'UPI', 'Bank Transfer', 'Cheque'];
+    const PAYMENT_MODES = ['Cash', 'Wallet (Dad)', 'UPI', 'Bank Transfer', 'Cheque'];
 
     let state = {
       view: 'dashboard', // 'dashboard' | 'sites' | 'siteDetail' | 'ledger' | 'cashflow'
@@ -4364,10 +4381,11 @@
       });
 
       const cashDrawerNet = modeTotals['Cash'].payment - modeTotals['Cash'].expense;
+      const dadWalletNet = modeTotals['Wallet (Dad)'].payment - modeTotals['Wallet (Dad)'].expense;
       const digitalNet = (modeTotals['UPI'].payment - modeTotals['UPI'].expense)
         + (modeTotals['Bank Transfer'].payment - modeTotals['Bank Transfer'].expense)
         + (modeTotals['Cheque'].payment - modeTotals['Cheque'].expense);
-      const totalAvailableCash = cashDrawerNet + digitalNet;
+      const totalAvailableCash = cashDrawerNet + dadWalletNet + digitalNet;
 
       return {
         totalNetBillable,
@@ -4382,6 +4400,7 @@
         nonWorkOut,
         financeTransferOut,
         cashDrawerNet,
+        dadWalletNet,
         digitalNet,
         totalAvailableCash,
         netProfit,
@@ -4626,7 +4645,7 @@
         <div class="card cashflow-summary-card">
           <div class="cashflow-hero-top">
             <div>
-              <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Total Available (Cash + Bank)</div>
+              <div style="font-size:0.74rem; font-weight:700; text-transform:uppercase; letter-spacing:0.04em; color:var(--text-muted);">Total Available (Cash + Wallet + Bank)</div>
               <div class="cashflow-total-val ${g.totalAvailableCash >= 0 ? 'text-emerald' : 'text-terracotta'}" style="margin-top:3px;">${formatINR(g.totalAvailableCash)}</div>
             </div>
             <span style="font-size:0.75rem; color:var(--text-secondary); background:var(--bg-subtle); border:1px solid var(--border-sage); padding:4px 10px; border-radius:999px; font-weight:600;">
@@ -4634,10 +4653,14 @@
             </span>
           </div>
 
-          <div class="feed-kpi-pair">
+          <div class="feed-kpi-trio">
             <div class="feed-mini-kpi">
               <div class="lbl">💵 Cash In Hand</div>
               <div class="val ${g.cashDrawerNet >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(g.cashDrawerNet)}</div>
+            </div>
+            <div class="feed-mini-kpi">
+              <div class="lbl">👛 Wallet (Dad)</div>
+              <div class="val ${g.dadWalletNet >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(g.dadWalletNet)}</div>
             </div>
             <div class="feed-mini-kpi">
               <div class="lbl">🏦 Bank / UPI Net</div>
@@ -4658,7 +4681,7 @@
             ` : ''}
             ${g.balanceAdjNet !== 0 ? `
               <div class="cash-reconcile-row">
-                <span>${g.balanceAdjNet >= 0 ? '+' : '−'} Cash / Bank Opening &amp; Adj</span>
+                <span>${g.balanceAdjNet >= 0 ? '+' : '−'} Cash / Wallet / Bank Adj</span>
                 <strong class="${g.balanceAdjNet >= 0 ? 'text-emerald' : 'text-terracotta'}">${g.balanceAdjNet >= 0 ? '+' : '−'} ${formatINR(Math.abs(g.balanceAdjNet))}</strong>
               </div>
             ` : ''}
