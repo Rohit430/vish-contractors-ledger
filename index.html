@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-24-05" />
+  <meta name="app-build" content="2026-12-24-06" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1439,6 +1439,40 @@
       margin-bottom: 14px;
     }
 
+    .cf-site-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+    }
+
+    .cf-site-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 6px 11px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--text-secondary);
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.14s ease;
+    }
+
+    .cf-site-tag.active {
+      background: var(--emerald-tint);
+      border-color: var(--emerald-rich);
+      color: var(--emerald-deep);
+      font-weight: 700;
+    }
+
+    .cf-site-tag .hold-sub {
+      font-size: 0.68rem;
+      opacity: 0.78;
+      font-weight: 600;
+    }
+
     @media (max-width: 720px) {
       .cashflow-summary-card {
         padding: 14px 14px;
@@ -2197,9 +2231,14 @@
             <select id="cfScope" class="form-select" onchange="onCfScopeChange(this.value)" required>
               <option value="__BALANCE_ADJ__">💰 Cash / Bank Opening or Adjustment</option>
               <option value="__NON_WORK__">🏠 Personal / Non-Work Expense</option>
-              <option value="__SHARED_ACTIVE__">⛽ Shared Expense (Split Active Sites)</option>
+              <option value="__SHARED_ACTIVE__">⛽ Shared Expense (Split Selected Sites)</option>
               <option value="__FINANCE_TRANSFER__">🏦 Transfer Excess Fund (to Finance App)</option>
             </select>
+          </div>
+
+          <div id="cfSharedSitesGroup" class="form-group" style="display:none;">
+            <label class="form-label">Split Across Sites *</label>
+            <div id="cfSharedSiteTags" class="cf-site-tags"></div>
           </div>
 
           <div id="cfDirRow" class="segmented-toggle">
@@ -3009,23 +3048,12 @@
       const cr = (m.andheriClientRates && typeof m.andheriClientRates === 'object') ? m.andheriClientRates : {};
       const legacyDoor = Number(cr.door) > 0 ? Number(cr.door) : 800;
       const ownerIds = (m.ownerWorkerIds && typeof m.ownerWorkerIds === 'object') ? Object.assign({}, m.ownerWorkerIds) : {};
-      const allocs = Array.isArray(m.profitAllocations) ? m.profitAllocations.map(a => ({
-        id: String((a && a.id) || ''),
-        date: String((a && a.date) || ''),
-        account: String((a && a.account) || ''),
-        purpose: String((a && a.purpose) || ''),
-        type: String((a && a.type) || 'Account / FD'),
-        amount: Number(a && a.amount) || 0,
-        withdrawn: Number(a && a.withdrawn) || 0,
-        note: String((a && a.note) || '')
-      })) : [];
+      const sharedTxSites = (m.sharedTxSites && typeof m.sharedTxSites === 'object') ? Object.assign({}, m.sharedTxSites) : {};
       return {
         workerSites: ws,
         workerDaySites: wds,
         ownerWorkerIds: ownerIds,
-        financeAppUrl: String(m.financeAppUrl || '').trim(),
-        financeApiUrl: String(m.financeApiUrl || '').trim(),
-        profitAllocations: allocs,
+        sharedTxSites: sharedTxSites,
         andheriSiteId: String(m.andheriSiteId || ''),
         andheriClientRates: {
           main: Number(cr.main) > 0 ? Number(cr.main) : legacyDoor,
@@ -4096,20 +4124,34 @@
       } catch (_) {}
     }
 
+    function getSharedSplitTargetIds(tx, activeSiteIds, meta, validSiteIds) {
+      const m = meta || (state.db && state.db.meta) || {};
+      const valid = validSiteIds || new Set((state.db.sites || []).map(s => s.id));
+      const explicit = m.sharedTxSites && tx && Array.isArray(m.sharedTxSites[tx.id])
+        ? m.sharedTxSites[tx.id].filter(id => valid.has(id))
+        : null;
+      if (explicit && explicit.length > 0) return explicit;
+      return activeSiteIds || (state.db.sites || []).filter(s => s.status === 'Active').map(s => s.id);
+    }
+
     function getSiteLedgerTransactions(site, preMergedTxs) {
       const allMerged = Array.isArray(preMergedTxs) ? preMergedTxs : getAllMergedLedgerTransactions();
       const direct = allMerged.filter(t => t.siteId === site.id);
-      if (site.status !== 'Active') return direct;
-      const activeCount = (state.db.sites || []).filter(s => s.status === 'Active').length;
-      if (activeCount <= 0) return direct;
-      const shared = allMerged
-        .filter(t => t.siteId === SHARED_SITE_ID)
-        .map(t => Object.assign({}, t, {
-          amount: Number(t.amount || 0) / activeCount,
+      const validSiteIds = new Set((state.db.sites || []).map(s => s.id));
+      const activeSiteIds = (state.db.sites || []).filter(s => s.status === 'Active').map(s => s.id);
+      const meta = normalizeMeta(state.db.meta);
+      const shared = [];
+      allMerged.forEach(t => {
+        if (t.siteId !== SHARED_SITE_ID) return;
+        const targets = getSharedSplitTargetIds(t, activeSiteIds, meta, validSiteIds);
+        if (!targets.includes(site.id)) return;
+        shared.push(Object.assign({}, t, {
+          amount: Number(t.amount || 0) / targets.length,
           _isSharedSplit: true,
           _sharedOrigAmount: Number(t.amount || 0),
-          _sharedActiveCount: activeCount
+          _sharedActiveCount: targets.length
         }));
+      });
       return [...direct, ...shared];
     }
 
@@ -4263,6 +4305,8 @@
       });
 
       const validSiteIds = new Set((state.db.sites || []).map(s => s.id));
+      const activeSiteIds = (state.db.sites || []).filter(s => s.status === 'Active').map(s => s.id);
+      const meta = normalizeMeta(state.db.meta);
       mergedTxs.forEach(t => {
         if (validSiteIds.has(t.siteId)) return;
         const amt = Number(t.amount || 0);
@@ -4279,7 +4323,7 @@
           nonWorkOut += (t.type === 'payment' ? -amt : amt);
           return;
         }
-        if (t.siteId === SHARED_SITE_ID && activeSitesCount > 0) return;
+        if (t.siteId === SHARED_SITE_ID && getSharedSplitTargetIds(t, activeSiteIds, meta, validSiteIds).length > 0) return;
         if (t.type === 'payment') {
           totalReceived += amt;
           if (inMonth) monthReceived += amt;
@@ -5541,7 +5585,9 @@
         document.getElementById('cfId').value = tx.id;
         const scope = isCashflowScope(tx.siteId) ? tx.siteId : BALANCE_ADJ_SITE_ID;
         scopeEl.value = scope;
-        onCfScopeChange(scope, tx.category);
+        const meta = normalizeMeta(state.db.meta);
+        const savedSplit = (meta.sharedTxSites && Array.isArray(meta.sharedTxSites[tx.id])) ? meta.sharedTxSites[tx.id] : null;
+        onCfScopeChange(scope, tx.category, savedSplit);
         setCfDir(tx.type === 'payment' ? 'payment' : 'expense');
         document.getElementById('cfAmount').value = tx.amount;
         document.getElementById('cfDate').value = tx.date || todayISO();
@@ -5561,8 +5607,38 @@
       openModal('cashflowModal');
     }
 
-    function onCfScopeChange(scope, preCategory = null) {
+    function toggleCfSiteTag(btn) {
+      if (!btn) return;
+      const isNow = !btn.classList.contains('active');
+      btn.classList.toggle('active', isNow);
+      btn.setAttribute('aria-pressed', isNow ? 'true' : 'false');
+      const iconEl = btn.querySelector('.tag-check');
+      if (iconEl) iconEl.textContent = isNow ? '✓' : '+';
+    }
+
+    function renderCfSharedSiteTags(preSplitSiteIds = null) {
+      const box = document.getElementById('cfSharedSiteTags');
+      if (!box) return;
+      const candidates = (state.db.sites || [])
+        .filter(s => s.status === 'Active' || s.status === 'On Hold')
+        .sort((a, b) => (a.status === 'Active' ? 0 : 1) - (b.status === 'Active' ? 0 : 1));
+      if (candidates.length === 0) {
+        box.innerHTML = '<span style="font-size:0.78rem; color:var(--text-secondary);">No Active or On Hold sites available.</span>';
+        return;
+      }
+      const selectedSet = Array.isArray(preSplitSiteIds)
+        ? new Set(preSplitSiteIds)
+        : new Set(candidates.filter(s => s.status === 'Active').map(s => s.id));
+      box.innerHTML = candidates.map(s => {
+        const isSel = selectedSet.has(s.id);
+        const holdTag = s.status === 'On Hold' ? ' <span class="hold-sub">(On Hold)</span>' : '';
+        return `<button type="button" class="cf-site-tag ${isSel ? 'active' : ''}" data-site-id="${escapeHTML(s.id)}" aria-pressed="${isSel ? 'true' : 'false'}" onclick="toggleCfSiteTag(this)"><span class="tag-check">${isSel ? '✓' : '+'}</span><span>${escapeHTML(s.name)}</span>${holdTag}</button>`;
+      }).join('');
+    }
+
+    function onCfScopeChange(scope, preCategory = null, preSplitSiteIds = null) {
       const dirRow = document.getElementById('cfDirRow');
+      const sharedGroup = document.getElementById('cfSharedSitesGroup');
       const catEl = document.getElementById('cfCategory');
       const noteEl = document.getElementById('cfNote');
       const noteLbl = document.getElementById('cfNoteLabel');
@@ -5575,6 +5651,15 @@
         catEl.appendChild(opt);
       }
       if (preCategory) catEl.value = preCategory;
+
+      if (sharedGroup) {
+        if (scope === SHARED_SITE_ID) {
+          sharedGroup.style.display = 'flex';
+          renderCfSharedSiteTags(preSplitSiteIds);
+        } else {
+          sharedGroup.style.display = 'none';
+        }
+      }
 
       if (scope === BALANCE_ADJ_SITE_ID) {
         if (dirRow) dirRow.style.display = 'grid';
@@ -5590,7 +5675,7 @@
         if (dirRow) dirRow.style.display = 'none';
         setCfDir('expense');
         if (noteLbl) noteLbl.textContent = 'Remark / Detail (Optional)';
-        if (noteEl) noteEl.placeholder = 'e.g. Bike petrol, shared transport across active sites...';
+        if (noteEl) noteEl.placeholder = 'e.g. Bike petrol, shared transport across selected sites...';
       } else {
         if (dirRow) dirRow.style.display = 'none';
         setCfDir('expense');
@@ -5635,6 +5720,16 @@
         return;
       }
 
+      let selectedSplitIds = [];
+      if (scope === SHARED_SITE_ID) {
+        const tagEls = Array.from(document.querySelectorAll('#cfSharedSiteTags .cf-site-tag'));
+        selectedSplitIds = tagEls.filter(b => b.classList.contains('active')).map(b => b.getAttribute('data-site-id')).filter(Boolean);
+        if (tagEls.length > 0 && selectedSplitIds.length === 0) {
+          showToast('Select at least one site to split across.');
+          return;
+        }
+      }
+
       const existing = id ? state.db.transactions.find(t => t.id === id) : null;
       const type = scope === BALANCE_ADJ_SITE_ID ? state.cfModalState.dir : 'expense';
       const payload = {
@@ -5648,6 +5743,14 @@
         note: note,
         createdAt: existing ? existing.createdAt : todayISO()
       };
+
+      if (!state.db.meta) state.db.meta = normalizeMeta(null);
+      if (!state.db.meta.sharedTxSites) state.db.meta.sharedTxSites = {};
+      if (scope === SHARED_SITE_ID && selectedSplitIds.length > 0) {
+        state.db.meta.sharedTxSites[payload.id] = selectedSplitIds;
+      } else if (state.db.meta.sharedTxSites[payload.id]) {
+        delete state.db.meta.sharedTxSites[payload.id];
+      }
 
       if (id) {
         const idx = state.db.transactions.findIndex(t => t.id === id);
@@ -5665,7 +5768,7 @@
       }
 
       if (scope === SHARED_SITE_ID) {
-        state.db.sites.filter(s => s.status === 'Active').forEach(s => checkSiteBudgetAlerts(s.id));
+        selectedSplitIds.forEach(sid => checkSiteBudgetAlerts(sid));
       }
       saveDB();
       reconcileSolvedSlAlerts({ fromMutation: true });
