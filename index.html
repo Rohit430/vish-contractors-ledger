@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-24-06" />
+  <meta name="app-build" content="2026-12-24-07" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -4180,16 +4180,22 @@
         .reduce((s, t) => s + Number(t.amount || 0), 0);
       let manualExpenses = 0;
       let autoHajiriCost = 0;
+      let nonOwnerHajiriCost = 0;
       let ownerAutoCost = 0;
       let autoAndheriCost = 0;
       let sharedOverheadCost = 0;
       const autoHajiriByWorker = {};
+      const nonOwnerHajiriByWorker = {};
+      const ownerByWorker = {};
 
       siteTxs.forEach(t => {
         if (t.type !== 'expense') return;
         const amt = Number(t.amount || 0);
         if (t._isOwnerAutoPaid) {
           ownerAutoCost += amt;
+          const pName = t._extPartyName || 'Sanjay Vishwakarma';
+          if (!ownerByWorker[pName]) ownerByWorker[pName] = { taken: 0, retained: 0 };
+          ownerByWorker[pName].retained += amt;
           return;
         }
         const src = getTxSourceInfo(t);
@@ -4201,6 +4207,13 @@
             party = m && m[1] ? m[1].trim() : 'Worker';
           }
           autoHajiriByWorker[party] = (autoHajiriByWorker[party] || 0) + amt;
+          if (isOwnerAutoPaidWorker({ id: t._extWorkerId || '', name: party })) {
+            if (!ownerByWorker[party]) ownerByWorker[party] = { taken: 0, retained: 0 };
+            ownerByWorker[party].taken += amt;
+          } else {
+            nonOwnerHajiriCost += amt;
+            nonOwnerHajiriByWorker[party] = (nonOwnerHajiriByWorker[party] || 0) + amt;
+          }
         } else if (src && src.key === 'andheri') {
           autoAndheriCost += amt;
         } else {
@@ -4243,8 +4256,11 @@
         expenses,
         manualExpenses,
         autoHajiriCost,
+        nonOwnerHajiriCost,
         ownerAutoCost,
         autoHajiriByWorker,
+        nonOwnerHajiriByWorker,
+        ownerByWorker,
         autoAndheriCost,
         sharedOverheadCost,
         legacyExcluded: 0,
@@ -5139,21 +5155,26 @@
           </div>
         </div>
 
-        ${(s.autoHajiriCost > 0 || s.ownerAutoCost > 0 || s.sharedOverheadCost > 0 || s.autoAndheriCost > 0 || (s.isAndheri && s.andheriInfo)) ? `
+        ${(s.nonOwnerHajiriCost > 0 || Object.keys(s.ownerByWorker || {}).length > 0 || s.sharedOverheadCost > 0 || s.autoAndheriCost > 0 || (s.isAndheri && s.andheriInfo)) ? `
           <div class="card" style="padding:14px 18px; margin-bottom:20px; display:flex; flex-direction:column; gap:8px;">
             <div style="font-size:0.86rem; font-weight:700; color:var(--emerald-deep);">Synced Cash &amp; Allocated Costs</div>
-            ${s.autoHajiriCost > 0 ? `
+            ${s.nonOwnerHajiriCost > 0 ? `
               <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:0.78rem; color:var(--text-secondary);">
-                <strong>Hajiri Paid (${formatINR(s.autoHajiriCost)}):</strong>
-                ${Object.entries(s.autoHajiriByWorker).map(([wName, amt]) => `<span class="feed-chip">${escapeHTML(wName)}: <strong>${formatINR(amt)}</strong></span>`).join('')}
+                <strong>Hajiri Paid (${formatINR(s.nonOwnerHajiriCost)}):</strong>
+                ${Object.entries(s.nonOwnerHajiriByWorker).map(([wName, amt]) => `<span class="feed-chip">${escapeHTML(wName)}: <strong>${formatINR(amt)}</strong></span>`).join('')}
               </div>
             ` : ''}
-            ${s.ownerAutoCost > 0 ? `
-              <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:0.78rem; color:var(--text-secondary);">
-                <strong>👑 Owner Hajiri (Auto-Paid, retained in cash):</strong>
-                <span class="feed-chip"><strong>${formatINR(s.ownerAutoCost)}</strong></span>
-              </div>
-            ` : ''}
+            ${Object.entries(s.ownerByWorker || {}).map(([oName, oInfo]) => {
+              const parts = [];
+              if (oInfo.taken > 0) parts.push(`Taken ${formatINR(oInfo.taken)}`);
+              if (oInfo.retained > 0) parts.push(`Retained ${formatINR(oInfo.retained)}`);
+              return `
+                <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-size:0.78rem; color:var(--text-secondary);">
+                  <strong>👑 ${escapeHTML(oName)} (Owner):</strong>
+                  <span class="feed-chip"><strong>${parts.join(' + ')}</strong></span>
+                </div>
+              `;
+            }).join('')}
             ${s.sharedOverheadCost > 0 ? `
               <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:0.78rem; color:var(--text-secondary);">
                 <strong>⛽ Shared Petrol / Overhead Split:</strong>
