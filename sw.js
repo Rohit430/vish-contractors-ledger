@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vish-site-ledger-v26';
+const CACHE_NAME = 'vish-site-ledger-v27';
 const META_CACHE = 'sl-notif-meta-v1';
 const APP_SHELL = [
   './',

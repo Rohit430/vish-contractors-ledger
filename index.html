@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-14-02" />
+  <meta name="app-build" content="2026-12-24-01" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -1387,6 +1387,102 @@
       font-size: 0.78rem;
     }
 
+    .cash-finance-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .cash-reconcile-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 0.8rem;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-sage);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+
+    .cash-reconcile-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .finance-alloc-row {
+      width: 100%;
+      text-align: left;
+      background: var(--bg-subtle);
+      border: 1px solid var(--border-sage);
+      border-radius: var(--radius-sm);
+      padding: 9px 11px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      cursor: pointer;
+    }
+
+    .finance-alloc-row:hover {
+      border-color: var(--gold-brass);
+      background: var(--gold-tint);
+    }
+
+    .preset-strip {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .preset-chip {
+      padding: 5px 10px;
+      border-radius: var(--radius-full);
+      border: 1px solid var(--border-strong);
+      background: var(--bg-subtle);
+      color: var(--emerald-deep);
+      font-size: 0.74rem;
+      font-weight: 700;
+    }
+
+    .preset-chip:hover {
+      border-color: var(--gold-brass);
+      background: var(--gold-tint);
+    }
+
+    .site-duration-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: var(--radius-full);
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--emerald-tint);
+      border: 1px solid var(--emerald-border);
+      color: var(--emerald-deep);
+    }
+
+    .tx-source-badge.shared {
+      background: #EEF2FF;
+      color: #3730A3;
+      border: 1px solid #C7D2FE;
+    }
+
+    .tx-source-badge.personal {
+      background: var(--terracotta-tint);
+      color: var(--terracotta);
+      border: 1px solid var(--terracotta-border);
+    }
+
+    .tx-source-badge.owner {
+      background: var(--gold-tint);
+      color: var(--gold-dark);
+      border: 1px solid var(--gold-border);
+    }
+
     .empty-state {
       text-align: center;
       padding: 40px 20px;
@@ -1779,8 +1875,14 @@
             <button type="button" id="segPayment" class="seg-btn" onclick="setTxType('payment')">Client Payment (In)</button>
           </div>
 
+          <div id="txPresetRow" class="preset-strip">
+            <button type="button" class="preset-chip" onclick="applyTxPreset('petrol')">⛽ Petrol (Split Active)</button>
+            <button type="button" class="preset-chip" onclick="applyTxPreset('home')">🏠 Home Fund ₹20k</button>
+            <button type="button" class="preset-chip" onclick="applyTxPreset('machine')">⚙️ Machine / Tool</button>
+          </div>
+
           <div class="form-group">
-            <label class="form-label" for="txSiteId">Project Site *</label>
+            <label class="form-label" for="txSiteId">Site / Allocation Scope *</label>
             <select id="txSiteId" class="form-select" required></select>
           </div>
 
@@ -1904,11 +2006,22 @@
             </div>
             <div class="form-group">
               <label class="form-label" for="siteStatus">Status</label>
-              <select id="siteStatus" class="form-select">
+              <select id="siteStatus" class="form-select" onchange="onSiteStatusSelectChange(this.value)">
                 <option value="Active">Active</option>
                 <option value="Completed">Completed</option>
                 <option value="On Hold">On Hold</option>
               </select>
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
+              <label class="form-label" for="siteStartDate">Start Date</label>
+              <input type="date" id="siteStartDate" class="form-input" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="siteCompletedDate">Completed Date</label>
+              <input type="date" id="siteCompletedDate" class="form-input" />
             </div>
           </div>
 
@@ -2031,6 +2144,35 @@
     </div>
   </div>
 
+  <!-- MODAL: FAMILY FINANCE APP LINK SETTINGS -->
+  <div id="financeLinkModal" class="modal-backdrop" onclick="if(event.target===this) closeModal('financeLinkModal')">
+    <div class="modal-box" style="max-width: 460px;">
+      <div class="modal-header">
+        <h2>🏦 Family Finance App Link</h2>
+        <button class="icon-btn" onclick="closeModal('financeLinkModal')" aria-label="Close">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+        </button>
+      </div>
+      <form onsubmit="saveFinanceLinkSettings(event)">
+        <div class="modal-body">
+          <p style="font-size:0.8rem; color:var(--text-secondary);">VishLedger displays read-only Excess Profit transfers (Account / FD &amp; partial withdrawals) and forwards you to your Family Finance app when clicked.</p>
+          <div class="form-group">
+            <label class="form-label" for="finAppUrlInput">Family Finance App URL</label>
+            <input type="url" id="finAppUrlInput" class="form-input" placeholder="https://rohit430.github.io/your-finance-app/" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="finApiUrlInput">Read-Only Feed / Apps Script URL (Optional)</label>
+            <input type="url" id="finApiUrlInput" class="form-input" placeholder="https://script.google.com/macros/s/.../exec" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn-secondary" onclick="closeModal('financeLinkModal')">Cancel</button>
+          <button type="submit" class="btn-primary">Save Link</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <script>
     /* ========================================================================
        CONSTANTS & APPLICATION STATE
@@ -2043,6 +2185,9 @@
     const ANDHERI_API_URL = 'https://script.google.com/macros/s/AKfycbwx2NOovGVswgqQaGL9J5Wt5ZQc2PIOk3joP-HrV43pfBQr58wLn7FmkOsHt2Htcq4v3A/exec';
     const HAJIRI_CACHE_KEY = 'vish_ledger_ext_hajiri_v1';
     const ANDHERI_CACHE_KEY = 'vish_ledger_ext_andheri_v1';
+    const FINANCE_CACHE_KEY = 'vish_ledger_ext_finance_v1';
+    const SHARED_SITE_ID = '__SHARED_ACTIVE__';
+    const NON_WORK_SITE_ID = '__NON_WORK__';
     const HAJIRI_MULT = { H: 0.5, P: 1.0, P15: 1.5, PP: 2.0, X: 0.0 };
 
     const EXPENSE_CATEGORIES = [
@@ -2051,6 +2196,9 @@
       'Labor',
       'Subcontractor',
       'Transport',
+      'Home Fund',
+      'Machine / Tool',
+      'Personal / Misc',
       'Misc'
     ];
 
@@ -2066,7 +2214,7 @@
     let state = {
       view: 'dashboard', // 'dashboard' | 'sites' | 'siteDetail' | 'ledger'
       selectedSiteId: null,
-      siteFilterStatus: 'All',
+      siteFilterStatuses: ['Active', 'On Hold'],
       siteSearch: '',
       dashScope: 'month',
       ledgerShowModes: false,
@@ -2092,11 +2240,12 @@
         sites: [],
         adjustments: [],
         transactions: [],
-        meta: { workerSites: {}, workerDaySites: {}, andheriSiteId: '', andheriClientRates: { door: 800, frame: 500 } }
+        meta: { workerSites: {}, workerDaySites: {}, ownerWorkerIds: {}, financeAppUrl: '', financeApiUrl: '', profitAllocations: [], andheriSiteId: '', andheriClientRates: { door: 800, frame: 500 } }
       },
       ext: {
         hajiri: null,
-        andheri: null
+        andheri: null,
+        finance: null
       }
     };
 
@@ -2315,6 +2464,10 @@
       try {
         const aRaw = localStorage.getItem(ANDHERI_CACHE_KEY);
         if (aRaw) state.ext.andheri = JSON.parse(aRaw);
+      } catch (_) {}
+      try {
+        const fRaw = localStorage.getItem(FINANCE_CACHE_KEY);
+        if (fRaw) state.ext.finance = JSON.parse(fRaw);
       } catch (_) {}
     }
 
@@ -2675,10 +2828,71 @@
       }
     }
 
+    let _slFinStatus = 'idle';
+
+    function parseFinanceAllocations(raw) {
+      const pickArr = (obj) => {
+        if (Array.isArray(obj)) return obj;
+        if (!obj || typeof obj !== 'object') return null;
+        return obj.allocations || obj.profitAllocations || obj.fds || obj.transfers || obj.entries || obj.records || obj.items || obj.transactions || null;
+      };
+      let list = pickArr(raw);
+      if (!list && raw && typeof raw === 'object') {
+        list = pickArr(raw.state) || pickArr(raw.data) || pickArr(raw.meta);
+      }
+      if (!Array.isArray(list)) return [];
+      return list.map((r, idx) => {
+        const amt = Math.max(0, Number(r && (r.amount !== undefined ? r.amount : (r.principal !== undefined ? r.principal : r.invested))) || 0);
+        let wd = Math.max(0, Number(r && (r.withdrawn !== undefined ? r.withdrawn : (r.withdrawnAmount !== undefined ? r.withdrawnAmount : r.partialWithdrawn))) || 0);
+        if (wd === 0 && r && r.remaining !== undefined) {
+          const rem = Math.max(0, Number(r.remaining) || 0);
+          if (amt > rem) wd = amt - rem;
+        }
+        return {
+          id: String((r && r.id) || ('fin_' + idx)),
+          date: String((r && r.date) || ''),
+          account: String((r && (r.account || r.bank || r.title || r.name)) || 'Account / FD'),
+          purpose: String((r && (r.purpose || r.task || r.goal || r.for)) || 'Future Reserve'),
+          type: String((r && (r.type || r.kind)) || 'FD / Account'),
+          amount: amt,
+          withdrawn: Math.min(amt, wd),
+          remaining: Math.max(0, amt - Math.min(amt, wd)),
+          note: String((r && r.note) || '')
+        };
+      }).filter(a => a.amount > 0);
+    }
+
+    function getFinanceSummary() {
+      const meta = normalizeMeta(state.db.meta);
+      const extList = (state.ext.finance && Array.isArray(state.ext.finance.allocations)) ? state.ext.finance.allocations : null;
+      const list = (extList && extList.length > 0)
+        ? extList
+        : (Array.isArray(meta.profitAllocations) ? meta.profitAllocations.map(a => {
+            const amt = Math.max(0, Number(a.amount) || 0);
+            const wd = Math.min(amt, Math.max(0, Number(a.withdrawn) || 0));
+            return Object.assign({}, a, { amount: amt, withdrawn: wd, remaining: Math.max(0, amt - wd) });
+          }).filter(a => a.amount > 0) : []);
+      let totalMoved = 0, totalWithdrawn = 0;
+      list.forEach(a => {
+        totalMoved += a.amount;
+        totalWithdrawn += a.withdrawn;
+      });
+      return {
+        appUrl: meta.financeAppUrl || '',
+        apiUrl: meta.financeApiUrl || '',
+        allocations: list,
+        totalMoved,
+        totalWithdrawn,
+        netMoved: Math.max(0, totalMoved - totalWithdrawn),
+        fetchedAt: (state.ext.finance && state.ext.finance._fetchedAt) || ''
+      };
+    }
+
     async function fetchExternalBusinessData(showToastOnDone) {
       if (!navigator.onLine) {
         if (!state.ext.hajiri) _slHjStatus = 'offline';
         if (!state.ext.andheri) _slAndStatus = 'offline';
+        if (!state.ext.finance) _slFinStatus = 'offline';
         if (showToastOnDone) showToast('Offline — showing cached data.');
         return;
       }
@@ -2686,8 +2900,10 @@
       const prevAnd = countAndheriSignals(state.ext.andheri);
       let hjChanged = false;
       let andChanged = false;
+      let finChanged = false;
       let hjOk = false;
       let andOk = false;
+      const finApiUrl = normalizeMeta(state.db.meta).financeApiUrl;
       const jobs = [
         (async () => {
           try {
@@ -2741,6 +2957,29 @@
           }
         })()
       ];
+      if (finApiUrl) {
+        jobs.push((async () => {
+          try {
+            const sep = finApiUrl.includes('?') ? '&' : '?';
+            const res = await fetchWithTimeout(finApiUrl + sep + '_t=' + Date.now(), { cache: 'no-store' }, 15000);
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const txt = await res.text();
+            if (!txt || txt.trim().startsWith('<')) throw new Error('Invalid');
+            const json = JSON.parse(txt);
+            const allocations = parseFinanceAllocations(json);
+            _slFinStatus = 'ok';
+            const prevCore = state.ext.finance && state.ext.finance.allocations ? JSON.stringify(state.ext.finance.allocations) : '';
+            if (prevCore !== JSON.stringify(allocations)) {
+              const snap = { allocations, _fetchedAt: new Date().toISOString() };
+              state.ext.finance = snap;
+              try { localStorage.setItem(FINANCE_CACHE_KEY, JSON.stringify(snap)); } catch (_) {}
+              finChanged = true;
+            }
+          } catch (_) {
+            if (!state.ext.finance) _slFinStatus = 'error';
+          }
+        })());
+      }
       await Promise.all(jobs);
       if (hjOk || state.ext.hajiri) _slHasHjBaseline = true;
 
@@ -2749,7 +2988,7 @@
         if (_slHasDbBaseline || !navigator.onLine) notifyAndheriPayoutsIfNeeded();
       }
 
-      if (hjChanged || andChanged || !hjOk || !andOk) {
+      if (hjChanged || andChanged || finChanged || !hjOk || !andOk) {
         syncSlNotifMetaToSw();
         if (!isLedgerBusyEditing()) render();
       }
@@ -2776,9 +3015,24 @@
       const wds = (m.workerDaySites && typeof m.workerDaySites === 'object') ? Object.assign({}, m.workerDaySites) : {};
       const cr = (m.andheriClientRates && typeof m.andheriClientRates === 'object') ? m.andheriClientRates : {};
       const legacyDoor = Number(cr.door) > 0 ? Number(cr.door) : 800;
+      const ownerIds = (m.ownerWorkerIds && typeof m.ownerWorkerIds === 'object') ? Object.assign({}, m.ownerWorkerIds) : {};
+      const allocs = Array.isArray(m.profitAllocations) ? m.profitAllocations.map(a => ({
+        id: String((a && a.id) || ''),
+        date: String((a && a.date) || ''),
+        account: String((a && a.account) || ''),
+        purpose: String((a && a.purpose) || ''),
+        type: String((a && a.type) || 'Account / FD'),
+        amount: Number(a && a.amount) || 0,
+        withdrawn: Number(a && a.withdrawn) || 0,
+        note: String((a && a.note) || '')
+      })) : [];
       return {
         workerSites: ws,
         workerDaySites: wds,
+        ownerWorkerIds: ownerIds,
+        financeAppUrl: String(m.financeAppUrl || '').trim(),
+        financeApiUrl: String(m.financeApiUrl || '').trim(),
+        profitAllocations: allocs,
         andheriSiteId: String(m.andheriSiteId || ''),
         andheriClientRates: {
           main: Number(cr.main) > 0 ? Number(cr.main) : legacyDoor,
@@ -2798,6 +3052,52 @@
       return named ? named.id : '';
     }
 
+    function isOwnerAutoPaidWorker(w, meta) {
+      if (!w) return false;
+      const m = meta || normalizeMeta(state.db.meta);
+      const ov = m.ownerWorkerIds && w.id ? m.ownerWorkerIds[w.id] : undefined;
+      if (ov === false) return false;
+      if (ov === true) return true;
+      const nm = String(w.nameEn || w.name || w.nameHi || '');
+      return /\bsanjay\b/i.test(nm) || /संजय/.test(nm);
+    }
+
+    function toggleOwnerAutoPaid(workerId) {
+      if (!workerId) return;
+      if (!state.db.meta) state.db.meta = normalizeMeta(null);
+      if (!state.db.meta.ownerWorkerIds) state.db.meta.ownerWorkerIds = {};
+      const w = (state.ext.hajiri && Array.isArray(state.ext.hajiri.workers))
+        ? state.ext.hajiri.workers.find(x => x && x.id === workerId)
+        : null;
+      const cur = isOwnerAutoPaidWorker(w || { id: workerId, name: '' }, state.db.meta);
+      state.db.meta.ownerWorkerIds[workerId] = !cur;
+      saveDB();
+      reconcileSolvedSlAlerts({ fromMutation: true });
+      render();
+      showToast(!cur ? 'Marked Owner Auto-Paid (counted in Site Expense, saved in Cash).' : 'Switched back to regular worker payable.');
+    }
+
+    function getSiteDurationInfo(site) {
+      if (!site) return null;
+      const start = String(site.startDate || site.createdAt || '').slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) return null;
+      const isDone = String(site.status || '').toLowerCase() === 'completed';
+      const endRaw = isDone ? (site.completedDate || todayISO()) : todayISO();
+      const end = /^\d{4}-\d{2}-\d{2}$/.test(String(endRaw).slice(0, 10)) ? String(endRaw).slice(0, 10) : todayISO();
+      const parseUtc = (iso) => {
+        const p = iso.split('-').map(Number);
+        return Date.UTC(p[0], p[1] - 1, p[2]);
+      };
+      const rawDiff = Math.round((parseUtc(end) - parseUtc(start)) / 86400000);
+      const days = Math.max(1, rawDiff + 1);
+      const months = Math.floor(days / 30);
+      const remDays = days % 30;
+      const label = months >= 1
+        ? (remDays > 0 ? `${months}m ${remDays}d (${days}d)` : `${months}m (${days}d)`)
+        : `${days} day${days === 1 ? '' : 's'}`;
+      return { startDate: start, completedDate: isDone ? end : '', days, months, remDays, isDone, label };
+    }
+
     let _lastUnassignedAlertSig = '';
     function computeHajiriAllocations() {
       const hj = state.ext.hajiri;
@@ -2807,11 +3107,12 @@
       const bySite = {};
       const unassignedWorkers = [];
       const workerDays = {};
+      const ownerSiteSlices = [];
       let totalAutoAssigned = 0;
       let totalUnassigned = 0;
 
       if (!hj || !Array.isArray(hj.workers)) {
-        return { bySite, unassignedWorkers, workerDays, totalAutoAssigned, totalUnassigned };
+        return { bySite, unassignedWorkers, workerDays, ownerSiteSlices, totalAutoAssigned, totalUnassigned };
       }
 
       const addSiteWage = (siteId, workerName, ymd, amt) => {
@@ -2833,6 +3134,7 @@
         const dateSet = new Set([...Object.keys(att), ...Object.keys(bhadaMap)]);
         const monthPrimaryCount = {};
         const daysList = [];
+        const assignedSlices = [];
         let wUnassigned = 0;
         let wTotalEarned = 0;
 
@@ -2849,6 +3151,7 @@
           if (dayAmt > 0) {
             if (targetSite) {
               addSiteWage(targetSite, wName, ymd, dayAmt);
+              assignedSlices.push({ siteId: targetSite, date: ymd, amount: dayAmt, code: code || 'Bhada' });
               const dYm = ymd.slice(0, 7);
               if (!monthPrimaryCount[dYm]) monthPrimaryCount[dYm] = {};
               monthPrimaryCount[dYm][targetSite] = (monthPrimaryCount[dYm][targetSite] || 0) + 1;
@@ -2873,10 +3176,42 @@
           }
           if (exSite) {
             addSiteWage(exSite, wName, ym + '-01', exAmt);
+            assignedSlices.push({ siteId: exSite, date: ym + '-01', amount: exAmt, code: 'Extras' });
           } else {
             wUnassigned += exAmt;
           }
         });
+
+        if (isOwnerAutoPaidWorker(w, meta)) {
+          const advs = Array.isArray(w.advances) ? w.advances : [];
+          const liya = advs.reduce((s, a) => s + Math.max(0, Number(a && a.amount) || 0), 0);
+          const autoPaidRem = Math.max(0, wTotalEarned - liya);
+          const assignedTotal = assignedSlices.reduce((s, x) => s + x.amount, 0);
+          if (autoPaidRem > 0 && assignedTotal > 0) {
+            const scale = autoPaidRem / assignedTotal;
+            const grouped = {};
+            assignedSlices.forEach(sl => {
+              const gKey = sl.siteId + '|' + sl.date.slice(0, 7);
+              if (!grouped[gKey]) grouped[gKey] = { siteId: sl.siteId, lastDate: sl.date, amount: 0, days: 0 };
+              grouped[gKey].amount += sl.amount * scale;
+              if (sl.date > grouped[gKey].lastDate) grouped[gKey].lastDate = sl.date;
+              grouped[gKey].days += 1;
+            });
+            Object.values(grouped).forEach(g => {
+              const amtRounded = Math.round(g.amount);
+              if (amtRounded > 0) {
+                ownerSiteSlices.push({
+                  workerId: w.id,
+                  workerName: wName,
+                  siteId: g.siteId,
+                  date: g.lastDate,
+                  amount: amtRounded,
+                  days: g.days
+                });
+              }
+            });
+          }
+        }
 
         daysList.sort((a, b) => b.ymd.localeCompare(a.ymd));
         workerDays[w.id] = daysList;
@@ -2888,7 +3223,7 @@
         }
       });
 
-      return { bySite, unassignedWorkers, workerDays, totalAutoAssigned, totalUnassigned };
+      return { bySite, unassignedWorkers, workerDays, ownerSiteSlices, totalAutoAssigned, totalUnassigned };
     }
 
     function reconcileSolvedSlAlerts(opts) {
@@ -3069,14 +3404,21 @@
 
       document.getElementById('splitModalTitle').textContent = `Split Days — ${wName}`;
       const body = document.getElementById('splitModalBody');
+      const isOwner = isOwnerAutoPaidWorker(w, meta);
+      const ownerToggleHtml = `
+        <label style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; border-radius:10px; background:var(--emerald-tint); border:1px solid var(--emerald-border); font-size:0.8rem; cursor:pointer;">
+          <span><strong>👑 Owner Auto-Paid</strong> <span style="color:var(--text-secondary); display:block; font-size:0.72rem;">Count wages as Site Expense, mark Auto-Paid &amp; keep in Cash In Hand</span></span>
+          <input type="checkbox" ${isOwner ? 'checked' : ''} onchange="toggleOwnerAutoPaid(${escAttrJson(workerId)})" style="width:18px; height:18px; accent-color:var(--emerald-rich);" />
+        </label>
+      `;
       if (days.length === 0) {
-        body.innerHTML = '<div style="font-size:0.85rem; color:var(--text-secondary); padding:10px 0;">No attendance days recorded yet in Hajiri.</div>';
+        body.innerHTML = ownerToggleHtml + '<div style="font-size:0.85rem; color:var(--text-secondary); padding:10px 0;">No attendance days recorded yet in Hajiri.</div>';
       } else {
         const siteOptsHtml = (selectedVal) => `
           <option value="" ${!selectedVal ? 'selected' : ''}>Default (${escapeHTML(defSite ? defSite.name : 'Unassigned')})</option>
           ${state.db.sites.map(s => `<option value="${escapeHTML(s.id)}" ${selectedVal === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
         `;
-        body.innerHTML = `
+        body.innerHTML = ownerToggleHtml + `
           <div style="font-size:0.78rem; color:var(--text-secondary);">Override specific dates if ${escapeHTML(wName)} worked at another site (${days.length} logged days):</div>
           <div style="display:flex; flex-direction:column; gap:6px; max-height:320px; overflow-y:auto;">
             ${days.slice(0, 45).map(d => `
@@ -3168,12 +3510,14 @@
         });
         const rate = Number(w && w.rate) || 0;
         const earned = (multSum * rate) + dailyBhada + lumpBhada + trainPass + extraAmt;
-        const payable = earned - liya;
+        const isOwner = isOwnerAutoPaidWorker(w);
+        const autoPaidAmount = isOwner ? Math.max(0, earned - liya) : 0;
+        const payable = isOwner ? 0 : (earned - liya);
         if (!(w && w.isClosed)) {
           totalEarned += earned;
           totalAdvances += liya;
           totalPayable += payable;
-          workers.push({ id: w.id || '', name: wName, rate: rate, hajiri: multSum, earned: earned, advances: liya, payable: payable });
+          workers.push({ id: w.id || '', name: wName, rate: rate, hajiri: multSum, earned: earned, advances: liya, payable: payable, isOwnerAutoPaid: isOwner, autoPaidAmount: autoPaidAmount });
         }
       });
 
@@ -3386,6 +3730,8 @@
         quotation: Number(s.quotation !== undefined ? s.quotation : s.originalQuote) || 0,
         budget: Math.max(0, Number(s.budget) || 0),
         status: s.status || 'Active',
+        startDate: s.startDate || s.createdAt || '',
+        completedDate: s.completedDate || '',
         createdAt: s.createdAt || ''
       }));
       const transactions = (Array.isArray(rawDb.transactions) ? rawDb.transactions : []).map((t, idx) => ({
@@ -3569,11 +3915,20 @@
        ======================================================================== */
     function getTxSourceInfo(tx) {
       if (!tx) return null;
+      if (tx._extSource === 'owner' || tx._isOwnerAutoPaid) {
+        return { key: 'owner', label: 'Owner Auto-Paid', cls: 'owner' };
+      }
       if (tx._extSource === 'hajiri') {
         return { key: 'hajiri', label: 'From Hajiri', cls: 'hajiri' };
       }
       if (tx._extSource === 'andheri') {
         return { key: 'andheri', label: 'From Andheri', cls: 'andheri' };
+      }
+      if (tx.siteId === SHARED_SITE_ID) {
+        return { key: 'shared', label: 'Split Active', cls: 'shared' };
+      }
+      if (tx.siteId === NON_WORK_SITE_ID) {
+        return { key: 'personal', label: 'Non-Work', cls: 'personal' };
       }
       const note = String(tx.note || '');
       if (/\[HJ:[^\]]+\]/i.test(note) || /^Hajiri Advance\b/i.test(note)) {
@@ -3697,6 +4052,24 @@
         });
       }
 
+      const hjAlloc = computeHajiriAllocations();
+      (hjAlloc.ownerSiteSlices || []).forEach(sl => {
+        out.push({
+          id: 'ext_owner_' + sl.workerId + '_' + sl.siteId + '_' + sl.date.slice(0, 7),
+          siteId: sl.siteId,
+          date: sl.date,
+          type: 'expense',
+          category: 'Labor',
+          paymentMode: 'Auto-Paid (Retained)',
+          amount: sl.amount,
+          note: `Owner Hajiri (Auto-Paid, retained in cash) — ${sl.workerName} (${sl.days}d)`,
+          _extSource: 'owner',
+          _isOwnerAutoPaid: true,
+          _extWorkerId: sl.workerId,
+          _extPartyName: sl.workerName
+        });
+      });
+
       return out;
     }
 
@@ -3724,6 +4097,23 @@
       } catch (_) {}
     }
 
+    function getSiteLedgerTransactions(site, preMergedTxs) {
+      const allMerged = Array.isArray(preMergedTxs) ? preMergedTxs : getAllMergedLedgerTransactions();
+      const direct = allMerged.filter(t => t.siteId === site.id);
+      if (site.status !== 'Active') return direct;
+      const activeCount = (state.db.sites || []).filter(s => s.status === 'Active').length;
+      if (activeCount <= 0) return direct;
+      const shared = allMerged
+        .filter(t => t.siteId === SHARED_SITE_ID)
+        .map(t => Object.assign({}, t, {
+          amount: Number(t.amount || 0) / activeCount,
+          _isSharedSplit: true,
+          _sharedOrigAmount: Number(t.amount || 0),
+          _sharedActiveCount: activeCount
+        }));
+      return [...direct, ...shared];
+    }
+
     function getSiteStats(site, preAlloc, preAndheri, preAndSiteId, preMergedTxs) {
       const alloc = preAlloc || computeHajiriAllocations();
       const andheri = preAndheri !== undefined ? preAndheri : computeAndheriSummary();
@@ -3742,20 +4132,25 @@
       const netBillable = originalQuote + extraWork - deductions;
       const ym = todayISO().slice(0, 7);
 
-      const allMerged = Array.isArray(preMergedTxs) ? preMergedTxs : getAllMergedLedgerTransactions();
-      const siteTxs = allMerged.filter(t => t.siteId === site.id);
+      const siteTxs = getSiteLedgerTransactions(site, preMergedTxs);
 
       const received = siteTxs
         .filter(t => t.type === 'payment')
         .reduce((s, t) => s + Number(t.amount || 0), 0);
       let manualExpenses = 0;
       let autoHajiriCost = 0;
+      let ownerAutoCost = 0;
       let autoAndheriCost = 0;
+      let sharedOverheadCost = 0;
       const autoHajiriByWorker = {};
 
       siteTxs.forEach(t => {
         if (t.type !== 'expense') return;
         const amt = Number(t.amount || 0);
+        if (t._isOwnerAutoPaid) {
+          ownerAutoCost += amt;
+          return;
+        }
         const src = getTxSourceInfo(t);
         if (src && src.key === 'hajiri') {
           autoHajiriCost += amt;
@@ -3768,11 +4163,12 @@
         } else if (src && src.key === 'andheri') {
           autoAndheriCost += amt;
         } else {
+          if (t._isSharedSplit) sharedOverheadCost += amt;
           manualExpenses += amt;
         }
       });
 
-      const expenses = manualExpenses + autoHajiriCost + autoAndheriCost;
+      const expenses = manualExpenses + autoHajiriCost + ownerAutoCost + autoAndheriCost;
       const monthTxs = siteTxs.filter(t => String(t.date || '').startsWith(ym));
       const monthReceived = monthTxs
         .filter(t => t.type === 'payment')
@@ -3806,8 +4202,10 @@
         expenses,
         manualExpenses,
         autoHajiriCost,
+        ownerAutoCost,
         autoHajiriByWorker,
         autoAndheriCost,
+        sharedOverheadCost,
         legacyExcluded: 0,
         monthReceived,
         monthExpenses,
@@ -3822,6 +4220,7 @@
         projectedProfit,
         projectedBasis,
         collectionPct,
+        durationInfo: getSiteDurationInfo(site),
         hasAdjustments: siteAdjs.length > 0
       };
     }
@@ -3831,6 +4230,7 @@
       const andheri = computeAndheriSummary();
       const andSiteId = resolveAndheriSiteId();
       const mergedTxs = getAllMergedLedgerTransactions();
+      const activeSitesCount = (state.db.sites || []).filter(s => s.status === 'Active').length;
 
       let totalNetBillable = 0;
       let totalPending = 0;
@@ -3839,6 +4239,11 @@
       let totalReceived = 0;
       let totalExpenses = 0;
       let totalHajiriPaid = 0;
+      let totalOwnerAutoPaid = 0;
+      let nonWorkOut = 0;
+      let monthNonWorkOut = 0;
+      let nonWorkHomeFund = 0;
+      let nonWorkMachine = 0;
       let monthRunningSitesCount = 0;
       let monthReceived = 0;
       let monthExpenses = 0;
@@ -3853,6 +4258,7 @@
         totalReceived += s.received;
         totalExpenses += s.expenses;
         totalHajiriPaid += s.autoHajiriCost;
+        totalOwnerAutoPaid += s.ownerAutoCost;
         monthReceived += s.monthReceived;
         monthExpenses += s.monthExpenses;
         if (s.isRunningThisMonth) monthRunningSitesCount++;
@@ -3863,13 +4269,23 @@
         if (validSiteIds.has(t.siteId)) return;
         const amt = Number(t.amount || 0);
         const inMonth = String(t.date || '').startsWith(ym);
+        if (t.siteId === NON_WORK_SITE_ID) {
+          const signed = t.type === 'payment' ? -amt : amt;
+          nonWorkOut += signed;
+          if (inMonth) monthNonWorkOut += signed;
+          if (t.category === 'Home Fund') nonWorkHomeFund += signed;
+          else if (t.category === 'Machine / Tool') nonWorkMachine += signed;
+          return;
+        }
+        if (t.siteId === SHARED_SITE_ID && activeSitesCount > 0) return;
         if (t.type === 'payment') {
           totalReceived += amt;
           if (inMonth) monthReceived += amt;
         } else {
           totalExpenses += amt;
           if (inMonth) monthExpenses += amt;
-          if (getTxSourceInfo(t)?.key === 'hajiri') totalHajiriPaid += amt;
+          if (t._isOwnerAutoPaid) totalOwnerAutoPaid += amt;
+          else if (getTxSourceInfo(t)?.key === 'hajiri') totalHajiriPaid += amt;
         }
       });
 
@@ -3879,10 +4295,19 @@
       const modeTotals = {};
       PAYMENT_MODES.forEach(m => modeTotals[m] = { payment: 0, expense: 0 });
       mergedTxs.forEach(t => {
+        if (t._isOwnerAutoPaid) return;
         const m = modeTotals[t.paymentMode] ? t.paymentMode : 'Cash';
         if (t.type === 'payment') modeTotals[m].payment += Number(t.amount || 0);
         else modeTotals[m].expense += Number(t.amount || 0);
       });
+
+      const cashDrawerNet = modeTotals['Cash'].payment - modeTotals['Cash'].expense;
+      const digitalNet = (modeTotals['UPI'].payment - modeTotals['UPI'].expense)
+        + (modeTotals['Bank Transfer'].payment - modeTotals['Bank Transfer'].expense)
+        + (modeTotals['Cheque'].payment - modeTotals['Cheque'].expense);
+      const financeSummary = getFinanceSummary();
+      const totalLiquidBeforeFinance = netProfit + totalOwnerAutoPaid - nonWorkOut;
+      const actualCashAfterFinance = totalLiquidBeforeFinance - financeSummary.netMoved;
 
       return {
         totalNetBillable,
@@ -3892,6 +4317,16 @@
         totalReceived,
         totalExpenses,
         totalHajiriPaid,
+        totalOwnerAutoPaid,
+        nonWorkOut,
+        monthNonWorkOut,
+        nonWorkHomeFund,
+        nonWorkMachine,
+        cashDrawerNet,
+        digitalNet,
+        financeSummary,
+        totalLiquidBeforeFinance,
+        actualCashAfterFinance,
         netProfit,
         monthYM: ym,
         monthRunningSitesCount,
@@ -4009,10 +4444,13 @@
                         <div style="min-width:120px; flex:1;">
                           <div style="font-weight:700; color:var(--text-primary); display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                             <span>${escapeHTML(w.name)}</span>
+                            ${w.isOwnerAutoPaid ? `<span style="padding:1px 6px; border-radius:999px; background:var(--emerald-tint); border:1px solid var(--emerald-border); color:var(--emerald-deep); font-size:0.65rem; font-weight:800;">👑 Auto-Paid</span>` : ''}
                             ${isUnassigned ? `<span style="padding:1px 6px; border-radius:999px; background:#D97706; color:#fff; font-size:0.65rem; font-weight:800;">Pending Site</span>` : ''}
                           </div>
                           <div style="font-size:0.72rem; color:var(--text-secondary);">
-                            Earned: ${formatINR(w.earned)} &bull; <strong class="${w.payable > 0 ? 'text-terracotta' : 'text-emerald'}">${formatINR(w.payable)}</strong>
+                            ${w.isOwnerAutoPaid
+                              ? `Site Cost: ${formatINR(w.earned)} &bull; <strong class="text-emerald">Kept in Cash</strong>`
+                              : `Earned: ${formatINR(w.earned)} &bull; <strong class="${w.payable > 0 ? 'text-terracotta' : 'text-emerald'}">${formatINR(w.payable)}</strong>`}
                           </div>
                         </div>
                         ${state.db.sites.length > 0 ? `
@@ -4090,6 +4528,141 @@
                 }).join('')}
               </div>
             `}
+          </div>
+        </div>
+      `;
+    }
+
+    function openFinanceLinkModal() {
+      const meta = normalizeMeta(state.db.meta);
+      document.getElementById('finAppUrlInput').value = meta.financeAppUrl || '';
+      document.getElementById('finApiUrlInput').value = meta.financeApiUrl || '';
+      openModal('financeLinkModal');
+    }
+
+    function saveFinanceLinkSettings(e) {
+      e.preventDefault();
+      if (!state.db.meta) state.db.meta = normalizeMeta(null);
+      state.db.meta.financeAppUrl = document.getElementById('finAppUrlInput').value.trim();
+      state.db.meta.financeApiUrl = document.getElementById('finApiUrlInput').value.trim();
+      saveDB();
+      closeModal('financeLinkModal');
+      if (state.db.meta.financeApiUrl) fetchExternalBusinessData(false);
+      render();
+      showToast('Family Finance App link saved.');
+    }
+
+    function openFinanceAppOrLinkModal() {
+      const url = normalizeMeta(state.db.meta).financeAppUrl;
+      if (url && /^https?:\/\//i.test(url)) {
+        window.open(url, '_blank', 'noopener');
+      } else {
+        openFinanceLinkModal();
+      }
+    }
+
+    function renderCashAndFinanceSection(g) {
+      const fin = g.financeSummary || getFinanceSummary();
+      const hasUrl = Boolean(fin.appUrl && /^https?:\/\//i.test(fin.appUrl));
+      const rowsHtml = fin.allocations.length > 0
+        ? fin.allocations.slice(0, 5).map(a => `
+            <div class="finance-alloc-row" onclick="openFinanceAppOrLinkModal()">
+              <div style="min-width:0;">
+                <div style="font-size:0.84rem; font-weight:700; color:var(--emerald-deep); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                  ${escapeHTML(a.purpose)} <span style="font-weight:500; color:var(--text-secondary);">• ${escapeHTML(a.account)}</span>
+                </div>
+                <div style="font-size:0.72rem; color:var(--text-secondary);">
+                  ${escapeHTML(a.type)}${a.date ? ' &bull; ' + escapeHTML(formatDate(a.date)) : ''}${a.withdrawn > 0 ? ` &bull; <span class="text-terracotta">Withdrawn ${formatINR(a.withdrawn)}</span>` : ''}
+                </div>
+              </div>
+              <div style="text-align:right; flex-shrink:0;">
+                <div style="font-size:0.88rem; font-weight:800; color:var(--emerald-rich);">${formatINR(a.remaining)}</div>
+                ${a.withdrawn > 0 ? `<div style="font-size:0.68rem; color:var(--text-muted);">of ${formatINR(a.amount)}</div>` : ''}
+              </div>
+            </div>
+          `).join('')
+        : `<div class="finance-alloc-row" onclick="openFinanceAppOrLinkModal()" style="justify-content:center; text-align:center; padding:16px 12px;">
+             <div style="font-size:0.8rem; color:var(--text-secondary);">
+               ${hasUrl ? 'No FD / Reserve transfers synced yet — click to open Family Finance App ↗' : 'Link your Family Finance App to see where Excess Profit went (FD, Purpose & Partial Withdrawals) →'}
+             </div>
+           </div>`;
+
+      return `
+        <div class="section-header" style="margin-top:4px;">
+          <h2 class="section-title">Actual Cash &amp; Family Reserves</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.76rem;" onclick="openTxModal(null, '${NON_WORK_SITE_ID}', 'expense')">+ Home / Machine Out</button>
+            <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.76rem;" onclick="openTxModal(null, '${SHARED_SITE_ID}', 'expense')">+ Petrol Split</button>
+          </div>
+        </div>
+
+        <div class="cash-finance-grid" style="margin-bottom:22px;">
+          <!-- CARD 1: ACTUAL CASH & REALISTIC SAVINGS -->
+          <div class="card feed-card">
+            <div class="feed-card-head">
+              <h3 style="font-size:0.98rem; font-weight:700; color:var(--emerald-deep);">💵 Cash In Hand &amp; Savings</h3>
+              <span class="badge-pill" style="background:var(--emerald-tint); border:1px solid var(--emerald-border); color:var(--emerald-deep); font-size:0.8rem; font-weight:800;">
+                ${formatINR(g.actualCashAfterFinance)}
+              </span>
+            </div>
+            <div class="feed-kpi-pair">
+              <div class="feed-mini-kpi">
+                <div class="lbl">Cash Drawer</div>
+                <div class="val ${g.cashDrawerNet >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(g.cashDrawerNet)}</div>
+              </div>
+              <div class="feed-mini-kpi">
+                <div class="lbl">Bank / UPI Net</div>
+                <div class="val ${g.digitalNet >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(g.digitalNet)}</div>
+              </div>
+            </div>
+            <div class="cash-reconcile-list">
+              <div class="cash-reconcile-row">
+                <span>Site Work Net Profit</span>
+                <strong class="${g.netProfit >= 0 ? 'text-emerald' : 'text-terracotta'}">${formatINR(g.netProfit)}</strong>
+              </div>
+              ${g.totalOwnerAutoPaid > 0 ? `
+                <div class="cash-reconcile-row">
+                  <span>+ Sanjay Hajiri (Retained in Cash)</span>
+                  <strong class="text-emerald">+ ${formatINR(g.totalOwnerAutoPaid)}</strong>
+                </div>
+              ` : ''}
+              ${g.nonWorkOut !== 0 ? `
+                <div class="cash-reconcile-row">
+                  <span>− Non-Work (Home &amp; Machine)</span>
+                  <strong class="text-terracotta">− ${formatINR(g.nonWorkOut)}</strong>
+                </div>
+              ` : ''}
+              ${fin.netMoved > 0 ? `
+                <div class="cash-reconcile-row">
+                  <span>− Moved to Family Finance (Active)</span>
+                  <strong class="text-amber">− ${formatINR(fin.netMoved)}</strong>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+
+          <!-- CARD 2: READ-ONLY FAMILY FINANCE RESERVES -->
+          <div class="card feed-card">
+            <div class="feed-card-head">
+              <h3 style="font-size:0.98rem; font-weight:700; color:var(--emerald-deep);">🏦 Excess Profit Reserves</h3>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <button type="button" class="btn-secondary" style="padding:4px 8px; font-size:0.72rem;" onclick="openFinanceLinkModal()">⚙️ Link</button>
+                <button type="button" class="btn-secondary" style="padding:4px 9px; font-size:0.73rem;" onclick="openFinanceAppOrLinkModal()">${hasUrl ? 'Open App ↗' : 'Setup ↗'}</button>
+              </div>
+            </div>
+            <div class="feed-kpi-pair">
+              <div class="feed-mini-kpi">
+                <div class="lbl">Active Reserves / FD</div>
+                <div class="val text-emerald">${formatINR(fin.netMoved)}</div>
+              </div>
+              <div class="feed-mini-kpi">
+                <div class="lbl">Partial Withdrawn</div>
+                <div class="val" style="color:var(--gold-dark);">${formatINR(fin.totalWithdrawn)}</div>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:7px;">
+              ${rowsHtml}
+            </div>
           </div>
         </div>
       `;
@@ -4200,6 +4773,8 @@
           </div>
         ` : ''}
 
+        ${renderCashAndFinanceSection(g)}
+
         ${renderConnectedBusinessFeed(g)}
 
         <!-- Active Sites Grid -->
@@ -4285,15 +4860,24 @@
           </div>
 
           <div class="site-footer-row" style="padding-top:2px;">
-            <span class="text-muted">This Month: <strong class="text-emerald">+${formatINR(s.monthReceived)}</strong> / <strong class="text-terracotta">−${formatINR(s.monthExpenses)}</strong></span>
+            <span class="text-muted">This Month: <strong class="text-emerald">+${formatINR(s.monthReceived)}</strong> / <strong class="text-terracotta">−${formatINR(s.monthExpenses)}</strong>${s.durationInfo ? ` &bull; <span class="site-duration-pill">⏱️ ${escapeHTML(s.durationInfo.label)}</span>` : ''}</span>
             <span class="${s.actualProfit >= 0 ? 'text-emerald' : 'text-terracotta'}" style="font-weight:700;">Profit: ${formatINR(s.actualProfit)}</span>
           </div>
         </div>
       `;
     }
 
+    function getScopeDisplayName(siteId) {
+      if (siteId === SHARED_SITE_ID) return 'Petrol / Shared (Active Sites)';
+      if (siteId === NON_WORK_SITE_ID) return 'Non-Work / Personal';
+      const site = getSiteById(siteId);
+      return site ? site.name : '';
+    }
+
     function renderTxItem(tx, showSiteName = true) {
       const site = getSiteById(tx.siteId);
+      const isSpecialScope = tx.siteId === SHARED_SITE_ID || tx.siteId === NON_WORK_SITE_ID;
+      const scopeName = getScopeDisplayName(tx.siteId);
       const isPay = tx.type === 'payment';
       const src = getTxSourceInfo(tx);
       const isExtLive = Boolean(tx && tx._extSource);
@@ -4314,10 +4898,11 @@
                 <span class="tx-category">${escapeHTML(tx.category)}</span>
                 <span class="tx-badge">${escapeHTML(tx.paymentMode)}</span>
                 ${src ? `<span class="tx-source-badge ${src.cls}">${escapeHTML(src.label)}</span>` : ''}
+                ${tx._isSharedSplit ? `<span class="tx-source-badge shared">1/${tx._sharedActiveCount} of ${formatINR(tx._sharedOrigAmount)}</span>` : ''}
               </div>
               <div class="tx-meta">
                 <span>${escapeHTML(formatDate(tx.date))}</span>
-                ${showSiteName && site ? `<span>&bull; <strong>${escapeHTML(site.name)}</strong></span>` : (showSiteName && isExtLive ? `<span style="color:var(--terracotta); font-weight:600;">&bull; Unassigned Site</span>` : '')}
+                ${(showSiteName && scopeName) ? `<span>&bull; <strong>${escapeHTML(scopeName)}</strong></span>` : ((showSiteName && !isSpecialScope && isExtLive) ? `<span style="color:var(--terracotta); font-weight:600;">&bull; Unassigned Site</span>` : '')}
               </div>
               ${tx.note ? `<div class="tx-note">${escapeHTML(tx.note)}</div>` : ''}
             </div>
@@ -4329,7 +4914,7 @@
             </div>
             <div class="tx-actions">
               ${isExtLive ? `
-                ${!site && tx._extSource === 'hajiri' && tx._extWorkerId ? `
+                ${!site && (tx._extSource === 'hajiri' || tx._extSource === 'owner') && tx._extWorkerId ? `
                   <button type="button" class="btn-secondary" style="padding:4px 8px; font-size:0.74rem;" onclick="event.stopPropagation(); openAssignWorkerSiteModal(${escAttrJson(tx._extWorkerId)})">Assign &rarr;</button>
                 ` : ''}
                 <a class="btn-secondary" style="padding:4px 8px; font-size:0.74rem; text-decoration:none;" href="${extUrl}" target="_blank" rel="noopener" onclick="event.stopPropagation();">Open &#8599;</a>
@@ -4350,9 +4935,18 @@
     /* ------------------------------------------------------------------------
        VIEW 2: ALL SITES
        ------------------------------------------------------------------------ */
+    function toggleSiteStatusFilter(st) {
+      if (!Array.isArray(state.siteFilterStatuses)) state.siteFilterStatuses = ['Active', 'On Hold'];
+      const idx = state.siteFilterStatuses.indexOf(st);
+      if (idx >= 0) state.siteFilterStatuses.splice(idx, 1);
+      else state.siteFilterStatuses.push(st);
+      render();
+    }
+
     function getFilteredSites() {
+      const selected = Array.isArray(state.siteFilterStatuses) ? state.siteFilterStatuses : ['Active', 'On Hold'];
       return state.db.sites.filter(s => {
-        const matchStatus = state.siteFilterStatus === 'All' || s.status === state.siteFilterStatus;
+        const matchStatus = selected.includes(s.status);
         const q = state.siteSearch.trim().toLowerCase();
         const matchSearch = !q ||
           s.name.toLowerCase().includes(q) ||
@@ -4367,7 +4961,7 @@
         return `
           <div class="card empty-state">
             <h3>No Matching Sites</h3>
-            <p>Try a different filter or create a new project site.</p>
+            <p>Select Active, On Hold, or Completed filters above, or add a new site.</p>
             <button class="btn-primary" onclick="openSiteModal()">+ Add New Site</button>
           </div>
         `;
@@ -4385,7 +4979,8 @@
     }
 
     function renderSitesView() {
-      const statuses = ['All', 'Active', 'Completed', 'On Hold'];
+      const statuses = ['Active', 'On Hold', 'Completed'];
+      const selected = Array.isArray(state.siteFilterStatuses) ? state.siteFilterStatuses : ['Active', 'On Hold'];
       const filtered = getFilteredSites();
 
       return `
@@ -4395,10 +4990,11 @@
         </div>
 
         <div style="display:flex; flex-wrap:wrap; gap:12px; align-items:center; justify-content:space-between; margin-bottom:18px;">
-          <div class="pill-group">
-            ${statuses.map(st => `
-              <button class="filter-pill ${state.siteFilterStatus === st ? 'active' : ''}" onclick="state.siteFilterStatus=${escAttrJson(st)}; render();">${escapeHTML(st)}</button>
-            `).join('')}
+          <div class="pill-group" role="group" aria-label="Site status filters">
+            ${statuses.map(st => {
+              const isSel = selected.includes(st);
+              return `<button type="button" class="filter-pill ${isSel ? 'active' : ''}" aria-pressed="${isSel}" onclick="toggleSiteStatusFilter(${escAttrJson(st)})">${escapeHTML(st)}</button>`;
+            }).join('')}
           </div>
           <input
             type="text"
@@ -4437,14 +5033,8 @@
         .filter(a => a.siteId === site.id)
         .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
 
-      const siteTxs = state.db.transactions
-        .filter(t => t.siteId === site.id)
-        .sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
-
-      const siteLedgerTxs = [
-        ...siteTxs,
-        ...getLiveSyncedLedgerTransactions().filter(t => t.siteId === site.id)
-      ].sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')));
+      const siteLedgerTxs = getSiteLedgerTransactions(site)
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')));
 
       const catTotals = {};
       EXPENSE_CATEGORIES.forEach(c => catTotals[c] = 0);
@@ -4474,8 +5064,9 @@
                 <strong>Client:</strong> ${escapeHTML(site.clientName)} &nbsp;&bull;&nbsp; <strong>Address:</strong> ${escapeHTML(site.address)} &nbsp;&bull;&nbsp; <strong>Original Quote:</strong> <strong style="color:var(--emerald-deep);">${formatINR(s.originalQuote)}</strong>
                 ${s.budget > 0 ? ` &nbsp;&bull;&nbsp; <strong>Expense Budget:</strong> ${formatINR(s.budget)} (${s.budgetPct}%)` : ''}
               </div>
-              <div style="margin-top:6px; font-size:0.8rem; color:var(--text-secondary);">
-                <strong>This Month:</strong> <span class="text-emerald">In ${formatINR(s.monthReceived)}</span> &bull; <span class="text-terracotta">Out ${formatINR(s.monthExpenses)}</span> &bull; <strong>Month Net: ${formatINR(s.monthNet)}</strong>
+              <div style="margin-top:6px; font-size:0.8rem; color:var(--text-secondary); display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span><strong>This Month:</strong> <span class="text-emerald">In ${formatINR(s.monthReceived)}</span> &bull; <span class="text-terracotta">Out ${formatINR(s.monthExpenses)}</span> &bull; <strong>Month Net: ${formatINR(s.monthNet)}</strong></span>
+                ${s.durationInfo ? `<span class="site-duration-pill">⏱️ ${escapeHTML(formatDate(s.durationInfo.startDate))}${s.durationInfo.completedDate ? ' → ' + escapeHTML(formatDate(s.durationInfo.completedDate)) : ''} &bull; ${escapeHTML(s.durationInfo.label)}</span>` : ''}
               </div>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -4529,13 +5120,25 @@
           </div>
         </div>
 
-        ${(s.autoHajiriCost > 0 || s.autoAndheriCost > 0 || (s.isAndheri && s.andheriInfo)) ? `
+        ${(s.autoHajiriCost > 0 || s.ownerAutoCost > 0 || s.sharedOverheadCost > 0 || s.autoAndheriCost > 0 || (s.isAndheri && s.andheriInfo)) ? `
           <div class="card" style="padding:14px 18px; margin-bottom:20px; display:flex; flex-direction:column; gap:8px;">
-            <div style="font-size:0.86rem; font-weight:700; color:var(--emerald-deep);">Synced Cash Payouts</div>
+            <div style="font-size:0.86rem; font-weight:700; color:var(--emerald-deep);">Synced Cash &amp; Allocated Costs</div>
             ${s.autoHajiriCost > 0 ? `
               <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:0.78rem; color:var(--text-secondary);">
                 <strong>Hajiri Paid (${formatINR(s.autoHajiriCost)}):</strong>
                 ${Object.entries(s.autoHajiriByWorker).map(([wName, amt]) => `<span class="feed-chip">${escapeHTML(wName)}: <strong>${formatINR(amt)}</strong></span>`).join('')}
+              </div>
+            ` : ''}
+            ${s.ownerAutoCost > 0 ? `
+              <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:0.78rem; color:var(--text-secondary);">
+                <strong>👑 Owner Hajiri (Auto-Paid, retained in cash):</strong>
+                <span class="feed-chip"><strong>${formatINR(s.ownerAutoCost)}</strong></span>
+              </div>
+            ` : ''}
+            ${s.sharedOverheadCost > 0 ? `
+              <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:0.78rem; color:var(--text-secondary);">
+                <strong>⛽ Shared Petrol / Overhead Split:</strong>
+                <span class="feed-chip"><strong>${formatINR(s.sharedOverheadCost)}</strong></span>
               </div>
             ` : ''}
             ${s.isAndheri && s.andheriInfo ? `
@@ -4661,19 +5264,22 @@
     function getFilteredLedgerTransactions() {
       const f = state.ledgerFilters;
       const merged = getAllMergedLedgerTransactions();
-      const hasUnassignedExt = merged.some(t => !getSiteById(t.siteId));
+      const hasUnassignedExt = merged.some(t => t.siteId !== SHARED_SITE_ID && t.siteId !== NON_WORK_SITE_ID && !getSiteById(t.siteId));
+      const isSpecialFilter = f.siteId === SHARED_SITE_ID || f.siteId === NON_WORK_SITE_ID;
       if (f.siteId === 'UNASSIGNED' && !hasUnassignedExt) {
         f.siteId = 'ALL';
-      } else if (f.siteId !== 'ALL' && f.siteId !== 'UNASSIGNED' && !getSiteById(f.siteId)) {
+      } else if (f.siteId !== 'ALL' && f.siteId !== 'UNASSIGNED' && !isSpecialFilter && !getSiteById(f.siteId)) {
         f.siteId = 'ALL';
       }
       return merged
         .filter(t => {
           const site = getSiteById(t.siteId);
+          const scopeLabel = getScopeDisplayName(t.siteId);
           const src = getTxSourceInfo(t);
-          const matchSite = f.siteId === 'ALL' || (f.siteId === 'UNASSIGNED' ? !site : t.siteId === f.siteId);
+          const isSpecial = t.siteId === SHARED_SITE_ID || t.siteId === NON_WORK_SITE_ID;
+          const matchSite = f.siteId === 'ALL' || (f.siteId === 'UNASSIGNED' ? (!site && !isSpecial) : t.siteId === f.siteId);
           const matchSource = !f.source || f.source === 'ALL'
-            || (f.source === 'manual' ? !src : (src && src.key === f.source));
+            || (f.source === 'manual' ? (!src || src.key === 'shared' || src.key === 'personal') : (src && src.key === f.source));
           const matchType = f.type === 'ALL' || t.type === f.type;
           const matchCat = f.category === 'ALL' || t.category === f.category;
           const matchMode = f.mode === 'ALL' || t.paymentMode === f.mode;
@@ -4683,7 +5289,8 @@
             (t.note || '').toLowerCase().includes(q) ||
             (t.category || '').toLowerCase().includes(q) ||
             (src && src.label.toLowerCase().includes(q)) ||
-            (site ? site.name.toLowerCase().includes(q) || site.clientName.toLowerCase().includes(q) : 'unassigned'.includes(q));
+            (scopeLabel ? scopeLabel.toLowerCase().includes(q) : 'unassigned'.includes(q)) ||
+            (site ? site.clientName.toLowerCase().includes(q) : false);
           return matchSite && matchSource && matchType && matchCat && matchMode && matchMonth && matchSearch;
         })
         .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')));
@@ -4730,6 +5337,7 @@
       const modeTotals = {};
       PAYMENT_MODES.forEach(m => modeTotals[m] = { payment: 0, expense: 0 });
       filtered.forEach(t => {
+        if (t._isOwnerAutoPaid) return;
         const m = modeTotals[t.paymentMode] ? t.paymentMode : 'Cash';
         if (t.type === 'payment') modeTotals[m].payment += Number(t.amount || 0);
         else modeTotals[m].expense += Number(t.amount || 0);
@@ -4776,7 +5384,7 @@
       const allCategories = [...EXPENSE_CATEGORIES, ...PAYMENT_CATEGORIES];
       const filtered = getFilteredLedgerTransactions();
 
-      const hasUnassignedExt = getAllMergedLedgerTransactions().some(t => !getSiteById(t.siteId));
+      const hasUnassignedExt = getAllMergedLedgerTransactions().some(t => t.siteId !== SHARED_SITE_ID && t.siteId !== NON_WORK_SITE_ID && !getSiteById(t.siteId));
 
       return `
         <div class="section-header">
@@ -4803,7 +5411,9 @@
             oninput="state.ledgerFilters.search = this.value; updateLedgerResultsOnly();"
           />
           <select class="form-select" onchange="state.ledgerFilters.siteId = this.value; render();">
-            <option value="ALL">All Sites</option>
+            <option value="ALL">All Sites &amp; Entries</option>
+            <option value="${SHARED_SITE_ID}" ${f.siteId === SHARED_SITE_ID ? 'selected' : ''}>⛽ Petrol / Shared (Active Sites)</option>
+            <option value="${NON_WORK_SITE_ID}" ${f.siteId === NON_WORK_SITE_ID ? 'selected' : ''}>🏠 Non-Work / Personal</option>
             ${hasUnassignedExt ? `<option value="UNASSIGNED" ${f.siteId === 'UNASSIGNED' ? 'selected' : ''}>Unassigned Site</option>` : ''}
             ${state.db.sites.map(s => `<option value="${escapeHTML(s.id)}" ${f.siteId === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
           </select>
@@ -4811,6 +5421,7 @@
             <option value="ALL" ${(!f.source || f.source === 'ALL') ? 'selected' : ''}>All Sources</option>
             <option value="hajiri" ${f.source === 'hajiri' ? 'selected' : ''}>From Hajiri</option>
             <option value="andheri" ${f.source === 'andheri' ? 'selected' : ''}>From Andheri</option>
+            <option value="owner" ${f.source === 'owner' ? 'selected' : ''}>Owner Auto-Paid</option>
             <option value="manual" ${f.source === 'manual' ? 'selected' : ''}>Manual</option>
           </select>
           <select class="form-select" onchange="state.ledgerFilters.type = this.value; render();">
@@ -4850,16 +5461,19 @@
        MODALS: TRANSACTION CRUD
        ======================================================================== */
     function openTxModal(txId = null, preSiteId = null, preType = 'expense') {
-      if (state.db.sites.length === 0) {
+      if (state.db.sites.length === 0 && !preSiteId && !txId) {
         showToast('Please add at least one Site first.');
         openSiteModal();
         return;
       }
 
       const siteSelect = document.getElementById('txSiteId');
-      siteSelect.innerHTML = state.db.sites
-        .map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)} (${escapeHTML(s.clientName)})</option>`)
-        .join('');
+      siteSelect.innerHTML =
+        `<option value="${SHARED_SITE_ID}">⛽ Petrol / Shared Overhead (Split Active Sites)</option>` +
+        `<option value="${NON_WORK_SITE_ID}">🏠 Non-Work / Personal Expense (Home Fund, Machine)</option>` +
+        state.db.sites
+          .map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)} (${escapeHTML(s.clientName)})</option>`)
+          .join('');
 
       const srcWarnEl = document.getElementById('txSourceWarn');
       if (txId) {
@@ -4867,7 +5481,7 @@
         if (!tx) return;
         const src = getTxSourceInfo(tx);
         if (srcWarnEl) {
-          if (src) {
+          if (src && (src.key === 'hajiri' || src.key === 'andheri')) {
             srcWarnEl.textContent = `⚠️ Imported (${src.label}): editing here only updates SiteLedger and does not sync back to ${src.key === 'hajiri' ? 'Hajiri' : 'Andheri Doors'}.`;
             srcWarnEl.style.display = 'block';
           } else {
@@ -4902,13 +5516,43 @@
         document.getElementById('txId').value = '';
         setTxType(preType);
         if (preSiteId) siteSelect.value = preSiteId;
+        else if (state.db.sites.length > 0) siteSelect.value = state.db.sites[0].id;
         document.getElementById('txAmount').value = '';
         document.getElementById('txDate').value = todayISO();
         setTxMode('UPI');
         document.getElementById('txNote').value = '';
+        if (preSiteId === NON_WORK_SITE_ID) {
+          document.getElementById('txCategory').value = 'Home Fund';
+          setTxMode('Cash');
+        } else if (preSiteId === SHARED_SITE_ID) {
+          document.getElementById('txCategory').value = 'Transport';
+        }
       }
 
       openModal('txModal');
+    }
+
+    function applyTxPreset(presetKey) {
+      setTxType('expense');
+      const siteSelect = document.getElementById('txSiteId');
+      const catSelect = document.getElementById('txCategory');
+      const amtEl = document.getElementById('txAmount');
+      const noteEl = document.getElementById('txNote');
+      if (presetKey === 'petrol') {
+        siteSelect.value = SHARED_SITE_ID;
+        catSelect.value = 'Transport';
+        if (!noteEl.value.trim()) noteEl.value = 'Petrol / Bike Fuel';
+      } else if (presetKey === 'home') {
+        siteSelect.value = NON_WORK_SITE_ID;
+        catSelect.value = 'Home Fund';
+        if (!amtEl.value) amtEl.value = '20000';
+        setTxMode('Cash');
+        if (!noteEl.value.trim()) noteEl.value = 'Monthly Home Expenses';
+      } else if (presetKey === 'machine') {
+        siteSelect.value = NON_WORK_SITE_ID;
+        catSelect.value = 'Machine / Tool';
+        if (!noteEl.value.trim()) noteEl.value = 'New Machine / Tool Purchase';
+      }
     }
 
     function setTxType(type) {
@@ -4916,15 +5560,18 @@
       const segExp = document.getElementById('segExpense');
       const segPay = document.getElementById('segPayment');
       const catSelect = document.getElementById('txCategory');
+      const presetRow = document.getElementById('txPresetRow');
 
       if (type === 'expense') {
         segExp.className = 'seg-btn active-terracotta';
         segPay.className = 'seg-btn';
         catSelect.innerHTML = EXPENSE_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+        if (presetRow) presetRow.style.display = 'flex';
       } else {
         segExp.className = 'seg-btn';
         segPay.className = 'seg-btn active-emerald';
         catSelect.innerHTML = PAYMENT_CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join('');
+        if (presetRow) presetRow.style.display = 'none';
       }
     }
 
@@ -4973,7 +5620,11 @@
         showToast(payload.type === 'payment' ? 'Client payment saved.' : 'Expense saved.');
       }
 
-      if (payload.type === 'expense') checkSiteBudgetAlerts(siteId);
+      if (payload.type === 'expense' && siteId !== SHARED_SITE_ID && siteId !== NON_WORK_SITE_ID) {
+        checkSiteBudgetAlerts(siteId);
+      } else if (payload.type === 'expense' && siteId === SHARED_SITE_ID) {
+        state.db.sites.filter(s => s.status === 'Active').forEach(s => checkSiteBudgetAlerts(s.id));
+      }
       saveDB();
       reconcileSolvedSlAlerts({ fromMutation: true });
       closeModal('txModal');
@@ -5066,6 +5717,14 @@
     /* ========================================================================
        MODALS: SITE CRUD
        ======================================================================== */
+    function onSiteStatusSelectChange(val) {
+      const compEl = document.getElementById('siteCompletedDate');
+      if (!compEl) return;
+      if (val === 'Completed' && !compEl.value) {
+        compEl.value = todayISO();
+      }
+    }
+
     function openSiteModal(siteId = null) {
       if (siteId) {
         const site = getSiteById(siteId);
@@ -5078,6 +5737,8 @@
         document.getElementById('siteQuote').value = site.quotation;
         document.getElementById('siteStatus').value = site.status;
         document.getElementById('siteBudget').value = Number(site.budget) > 0 ? site.budget : '';
+        document.getElementById('siteStartDate').value = site.startDate || site.createdAt || '';
+        document.getElementById('siteCompletedDate').value = site.completedDate || '';
       } else {
         document.getElementById('siteModalTitle').textContent = 'Add New Site';
         document.getElementById('siteId').value = '';
@@ -5087,6 +5748,8 @@
         document.getElementById('siteQuote').value = '';
         document.getElementById('siteStatus').value = 'Active';
         document.getElementById('siteBudget').value = '';
+        document.getElementById('siteStartDate').value = todayISO();
+        document.getElementById('siteCompletedDate').value = '';
       }
       openModal('siteModal');
     }
@@ -5100,6 +5763,10 @@
       const quotation = parseFloat(document.getElementById('siteQuote').value);
       const rawBudget = document.getElementById('siteBudget').value.trim();
       const budget = rawBudget === '' ? 0 : parseFloat(rawBudget);
+      const status = document.getElementById('siteStatus').value;
+      const startDate = document.getElementById('siteStartDate').value || todayISO();
+      let completedDate = document.getElementById('siteCompletedDate').value || '';
+      if (status === 'Completed' && !completedDate) completedDate = todayISO();
       if (!name || !clientName || !address) { showToast('Fill site name, client, and address.'); return; }
       if (!Number.isFinite(quotation) || quotation < 0) { showToast('Enter a valid quotation amount.'); return; }
       if (!Number.isFinite(budget) || budget < 0) { showToast('Enter a valid budget limit or leave blank.'); return; }
@@ -5111,7 +5778,9 @@
         address: address,
         quotation: quotation,
         budget: budget,
-        status: document.getElementById('siteStatus').value,
+        status: status,
+        startDate: startDate,
+        completedDate: completedDate,
         createdAt: todayISO()
       };
 

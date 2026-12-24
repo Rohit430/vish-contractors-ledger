@@ -15,7 +15,7 @@
  */
 
 var SCHEMA = {
-  Sites: ['id', 'name', 'clientName', 'address', 'quotation', 'status', 'createdAt', 'budget'],
+  Sites: ['id', 'name', 'clientName', 'address', 'quotation', 'status', 'createdAt', 'budget', 'startDate', 'completedDate'],
   Transactions: ['id', 'siteId', 'date', 'type', 'category', 'paymentMode', 'amount', 'note', 'createdAt'],
   Adjustments: ['id', 'siteId', 'date', 'type', 'amount', 'reason', 'createdAt']
 };
@@ -219,7 +219,16 @@ function resolveAndheriSiteFromDb_(ss, meta) {
 }
 
 function readMetaConfig_(ss) {
-  var def = { workerSites: {}, workerDaySites: {}, andheriSiteId: '', andheriClientRates: { main: 800, bedroom: 800, bathroom: 750, frame: 500 } };
+  var def = {
+    workerSites: {},
+    workerDaySites: {},
+    andheriSiteId: '',
+    andheriClientRates: { main: 800, bedroom: 800, bathroom: 750, frame: 500 },
+    ownerWorkerIds: null,
+    financeAppUrl: '',
+    financeApiUrl: '',
+    profitAllocations: []
+  };
   try {
     var sheet = ss.getSheetByName('Config');
     if (!sheet || sheet.getLastRow() < 1) return def;
@@ -228,14 +237,20 @@ function readMetaConfig_(ss) {
       if (String(rows[i][0]) === 'sl_meta_v1' && rows[i][1]) {
         var parsed = JSON.parse(String(rows[i][1]));
         if (parsed && typeof parsed === 'object') {
-          return {
-            workerSites: parsed.workerSites && typeof parsed.workerSites === 'object' ? parsed.workerSites : {},
-            workerDaySites: parsed.workerDaySites && typeof parsed.workerDaySites === 'object' ? parsed.workerDaySites : {},
-            andheriSiteId: String(parsed.andheriSiteId || ''),
-            andheriClientRates: parsed.andheriClientRates && typeof parsed.andheriClientRates === 'object'
-              ? parsed.andheriClientRates
-              : { main: 800, bedroom: 800, bathroom: 750, frame: 500 }
-          };
+          var merged = {};
+          Object.keys(def).forEach(function(k) { merged[k] = def[k]; });
+          Object.keys(parsed).forEach(function(k) { merged[k] = parsed[k]; });
+          merged.workerSites = parsed.workerSites && typeof parsed.workerSites === 'object' ? parsed.workerSites : {};
+          merged.workerDaySites = parsed.workerDaySites && typeof parsed.workerDaySites === 'object' ? parsed.workerDaySites : {};
+          merged.andheriSiteId = String(parsed.andheriSiteId || '');
+          merged.andheriClientRates = parsed.andheriClientRates && typeof parsed.andheriClientRates === 'object'
+            ? parsed.andheriClientRates
+            : def.andheriClientRates;
+          merged.ownerWorkerIds = Array.isArray(parsed.ownerWorkerIds) ? parsed.ownerWorkerIds.map(String) : null;
+          merged.financeAppUrl = String(parsed.financeAppUrl || '');
+          merged.financeApiUrl = String(parsed.financeApiUrl || '');
+          merged.profitAllocations = Array.isArray(parsed.profitAllocations) ? parsed.profitAllocations : [];
+          return merged;
         }
       }
     }
