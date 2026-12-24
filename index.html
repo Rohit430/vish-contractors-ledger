@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-24-01" />
+  <meta name="app-build" content="2026-12-24-02" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -230,12 +230,13 @@
     .nav-btn {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 8px 14px;
+      gap: 6px;
+      padding: 8px 11px;
       border-radius: var(--radius-sm);
-      font-size: 0.88rem;
+      font-size: 0.86rem;
       font-weight: 500;
       color: #CBE0D5;
+      white-space: nowrap;
     }
 
     .nav-btn:hover {
@@ -1666,8 +1667,10 @@
       color: #A6C4B6;
       font-size: 0.7rem;
       font-weight: 600;
-      padding: 6px 12px;
+      padding: 6px 6px;
       border-radius: var(--radius-sm);
+      flex: 1;
+      min-width: 0;
     }
 
     .mobile-tab.active {
@@ -1801,6 +1804,10 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
         Daily Ledger
       </button>
+      <button class="nav-btn" data-nav="cashflow" onclick="navigate('cashflow')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2.5"></circle><path d="M6 12h.01M18 12h.01"></path></svg>
+        Cashflow
+      </button>
     </nav>
 
     <div class="header-right-actions">
@@ -1848,6 +1855,10 @@
     <button class="mobile-tab" data-nav="ledger" onclick="navigate('ledger')">
       <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
       Ledger
+    </button>
+    <button class="mobile-tab" data-nav="cashflow" onclick="navigate('cashflow')">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="12" rx="2"></rect><circle cx="12" cy="12" r="2.5"></circle><path d="M6 12h.01M18 12h.01"></path></svg>
+      Cashflow
     </button>
   </nav>
 
@@ -2212,11 +2223,12 @@
     const PAYMENT_MODES = ['Cash', 'UPI', 'Bank Transfer', 'Cheque'];
 
     let state = {
-      view: 'dashboard', // 'dashboard' | 'sites' | 'siteDetail' | 'ledger'
+      view: 'dashboard', // 'dashboard' | 'sites' | 'siteDetail' | 'ledger' | 'cashflow'
       selectedSiteId: null,
       siteFilterStatuses: ['Active', 'On Hold'],
       siteSearch: '',
       dashScope: 'month',
+      cashflowFilter: 'all',
       ledgerShowModes: false,
       ledgerFilters: {
         siteId: 'ALL',
@@ -4376,6 +4388,7 @@
       else if (state.view === 'sites') app.innerHTML = renderSitesView();
       else if (state.view === 'siteDetail') app.innerHTML = renderSiteDetailView();
       else if (state.view === 'ledger') app.innerHTML = renderLedgerView();
+      else if (state.view === 'cashflow') app.innerHTML = renderCashflowView();
     }
 
     /* ------------------------------------------------------------------------
@@ -4561,6 +4574,12 @@
       }
     }
 
+    function openCashflowQuickModal(presetKey) {
+      const targetScope = presetKey === 'petrol' ? SHARED_SITE_ID : NON_WORK_SITE_ID;
+      openTxModal(null, targetScope, 'expense');
+      if (presetKey) applyTxPreset(presetKey);
+    }
+
     function renderCashAndFinanceSection(g) {
       const fin = g.financeSummary || getFinanceSummary();
       const hasUrl = Boolean(fin.appUrl && /^https?:\/\//i.test(fin.appUrl));
@@ -4588,14 +4607,6 @@
            </div>`;
 
       return `
-        <div class="section-header" style="margin-top:4px;">
-          <h2 class="section-title">Actual Cash &amp; Family Reserves</h2>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.76rem;" onclick="openTxModal(null, '${NON_WORK_SITE_ID}', 'expense')">+ Home / Machine Out</button>
-            <button type="button" class="btn-secondary" style="padding:5px 10px; font-size:0.76rem;" onclick="openTxModal(null, '${SHARED_SITE_ID}', 'expense')">+ Petrol Split</button>
-          </div>
-        </div>
-
         <div class="cash-finance-grid" style="margin-bottom:22px;">
           <!-- CARD 1: ACTUAL CASH & REALISTIC SAVINGS -->
           <div class="card feed-card">
@@ -4664,6 +4675,71 @@
               ${rowsHtml}
             </div>
           </div>
+        </div>
+      `;
+    }
+
+    function renderCashflowView() {
+      const g = getGlobalStats();
+      const allTxs = g.mergedTxs || getAllMergedLedgerTransactions();
+      const cashflowTxs = allTxs.filter(t => t.siteId === NON_WORK_SITE_ID || t.siteId === SHARED_SITE_ID || t._isOwnerAutoPaid);
+      const cfFilter = state.cashflowFilter || 'all';
+      const filtered = cashflowTxs
+        .filter(t => {
+          if (cfFilter === 'personal') return t.siteId === NON_WORK_SITE_ID;
+          if (cfFilter === 'shared') return t.siteId === SHARED_SITE_ID;
+          if (cfFilter === 'owner') return Boolean(t._isOwnerAutoPaid);
+          return true;
+        })
+        .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')) || String(b.id || '').localeCompare(String(a.id || '')));
+
+      const sharedTotal = cashflowTxs.filter(t => t.siteId === SHARED_SITE_ID && t.type === 'expense').reduce((s, t) => s + Number(t.amount || 0), 0);
+      const activeSitesCount = (state.db.sites || []).filter(s => s.status === 'Active').length;
+      const pills = [
+        { key: 'all', label: `All (${cashflowTxs.length})` },
+        { key: 'personal', label: `Home & Machine (${cashflowTxs.filter(t => t.siteId === NON_WORK_SITE_ID).length})` },
+        { key: 'shared', label: `Petrol / Shared (${cashflowTxs.filter(t => t.siteId === SHARED_SITE_ID).length})` },
+        { key: 'owner', label: `Sanjay Retained (${cashflowTxs.filter(t => t._isOwnerAutoPaid).length})` }
+      ];
+
+      return `
+        <div class="section-header" style="margin-bottom:16px;">
+          <div>
+            <h2 class="section-title">Cashflow &amp; Personal Reserves</h2>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-primary" style="padding:7px 12px; font-size:0.8rem;" onclick="openCashflowQuickModal('home')">🏠 + Home Fund ₹20k</button>
+            <button type="button" class="btn-secondary" style="padding:7px 12px; font-size:0.8rem;" onclick="openCashflowQuickModal('machine')">⚙️ + Machine / Tool</button>
+            <button type="button" class="btn-gold" style="padding:7px 12px; font-size:0.8rem;" onclick="openCashflowQuickModal('petrol')">⛽ + Petrol Split</button>
+          </div>
+        </div>
+
+        ${renderCashAndFinanceSection(g)}
+
+        <div class="section-header" style="margin-top:4px;">
+          <h3 class="section-title" style="font-size:1.02rem;">Cashflow Entries (${filtered.length})</h3>
+          <span style="font-size:0.78rem; color:var(--text-secondary);">
+            Non-Work: <strong>${formatINR(g.nonWorkOut)}</strong> &bull; Petrol Pool: <strong>${formatINR(sharedTotal)}</strong>${activeSitesCount > 0 ? ` (${activeSitesCount} Active Sites)` : ''}
+          </span>
+        </div>
+
+        <div class="pill-group" style="margin-bottom:14px;">
+          ${pills.map(p => `
+            <button type="button" class="filter-pill ${cfFilter === p.key ? 'active' : ''}" onclick="state.cashflowFilter=${escAttrJson(p.key)}; render();">${escapeHTML(p.label)}</button>
+          `).join('')}
+        </div>
+
+        <div class="card">
+          ${filtered.length === 0 ? `
+            <div class="empty-state">
+              <h3>No Cashflow Entries Yet</h3>
+              <p>Log Home Fund, Machine purchases, or Petrol splits across Active sites using the buttons above.</p>
+            </div>
+          ` : `
+            <div class="tx-list">
+              ${filtered.map(tx => renderTxItem(tx, true)).join('')}
+            </div>
+          `}
         </div>
       `;
     }
@@ -4772,8 +4848,6 @@
             </div>
           </div>
         ` : ''}
-
-        ${renderCashAndFinanceSection(g)}
 
         ${renderConnectedBusinessFeed(g)}
 
