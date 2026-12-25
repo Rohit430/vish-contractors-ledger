@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-24-08" />
+  <meta name="app-build" content="2026-12-25-01" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -4428,9 +4428,30 @@
     /* ========================================================================
        NAVIGATION & RENDERING
        ======================================================================== */
-    function navigate(view, siteId = null) {
+    const SL_VALID_VIEWS = ['dashboard', 'sites', 'siteDetail', 'ledger', 'cashflow'];
+    function parseSlHashRoute() {
+      const h = (location.hash || '').replace(/^#/, '');
+      if (h.startsWith('site=')) {
+        const sid = decodeURIComponent(h.slice(5));
+        if (sid) return { view: 'siteDetail', siteId: sid };
+      }
+      return { view: SL_VALID_VIEWS.includes(h) && h !== 'siteDetail' ? h : 'dashboard', siteId: null };
+    }
+
+    function slRouteHash(view, siteId) {
+      if (view === 'siteDetail' && siteId) return '#site=' + encodeURIComponent(siteId);
+      return '#' + (SL_VALID_VIEWS.includes(view) ? view : 'dashboard');
+    }
+
+    function navigate(view, siteId = null, skipHistory = false) {
       state.view = view;
       if (siteId) state.selectedSiteId = siteId;
+      if (!skipHistory) {
+        try {
+          const nextHash = slRouteHash(view, siteId || state.selectedSiteId);
+          if (location.hash !== nextHash) history.pushState({ view, siteId: state.selectedSiteId }, '', nextHash);
+        } catch (_) {}
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
       render();
     }
@@ -6330,6 +6351,19 @@
         }
       } catch (_) {}
       setOfflineIndicator(!navigator.onLine);
+      const initRoute = parseSlHashRoute();
+      if (initRoute.view === 'siteDetail' && initRoute.siteId && state.db.sites.some(s => s.id === initRoute.siteId)) {
+        state.view = 'siteDetail';
+        state.selectedSiteId = initRoute.siteId;
+      } else {
+        state.view = initRoute.view === 'siteDetail' ? 'sites' : initRoute.view;
+      }
+      try { history.replaceState({ view: state.view, siteId: state.selectedSiteId }, '', slRouteHash(state.view, state.selectedSiteId)); } catch (_) {}
+      window.addEventListener('popstate', (e) => {
+        document.querySelectorAll('.modal-backdrop.open').forEach(el => el.classList.remove('open'));
+        const r = (e.state && e.state.view) ? e.state : parseSlHashRoute();
+        navigate(r.view, r.siteId || null, true);
+      });
       render();
       if (state.pendingSync && navigator.onLine) {
         pushToSheets().then(() => { if (!state.pendingSync) fetchFromSheets(false); });
