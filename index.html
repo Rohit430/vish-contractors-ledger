@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="app-build" content="2026-12-25-01" />
+  <meta name="app-build" content="2026-12-26-01" />
   <meta name="theme-color" content="#0F2F24" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -3454,7 +3454,7 @@
       } else {
         const siteOptsHtml = (selectedVal) => `
           <option value="" ${!selectedVal ? 'selected' : ''}>Default (${escapeHTML(defSite ? defSite.name : 'Unassigned')})</option>
-          ${state.db.sites.map(s => `<option value="${escapeHTML(s.id)}" ${selectedVal === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('')}
+          ${getSelectableSites(selectedVal).map(s => `<option value="${escapeHTML(s.id)}" ${selectedVal === s.id ? 'selected' : ''}>${escapeHTML(s.name)}${s.status !== 'Active' ? ` [${escapeHTML(s.status)}]` : ''}</option>`).join('')}
         `;
         body.innerHTML = ownerToggleHtml + `
           <div style="font-size:0.78rem; color:var(--text-secondary);">Override specific dates if ${escapeHTML(wName)} worked at another site (${days.length} logged days):</div>
@@ -4537,7 +4537,7 @@
                     const isUnassigned = uIds.has(w.id);
                     const dayCount = (alloc.workerDays[w.id] || []).length;
                     const siteSelOpts = `<option value="">— Assign Site —</option>` +
-                      state.db.sites.map(s => `<option value="${escapeHTML(s.id)}" ${defSiteId === s.id ? 'selected' : ''}>${escapeHTML(s.name)}</option>`).join('');
+                      getSelectableSites(defSiteId).map(s => `<option value="${escapeHTML(s.id)}" ${defSiteId === s.id ? 'selected' : ''}>${escapeHTML(s.name)}${s.status !== 'Active' ? ` [${escapeHTML(s.status)}]` : ''}</option>`).join('');
                     return `
                       <div class="worker-assign-row ${isUnassigned ? 'unassigned' : ''}">
                         <div style="min-width:120px; flex:1;">
@@ -4843,7 +4843,7 @@
                   </div>
                   <select class="form-select" data-worker-assign="${escapeHTML(u.id)}" style="width:auto; min-width:135px; padding:4px 8px; font-size:0.76rem;" onchange="setHajiriWorkerSite(${escAttrJson(u.id)}, this.value)">
                     <option value="">— Assign Site —</option>
-                    ${state.db.sites.map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)}</option>`).join('')}
+                    ${getSelectableSites().map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)}</option>`).join('')}
                   </select>
                 </div>
               `).join('')}
@@ -5548,6 +5548,10 @@
     /* ========================================================================
        MODALS: TRANSACTION CRUD
        ======================================================================== */
+    function getSelectableSites(keepSiteId = '') {
+      return state.db.sites.filter(s => s.status === 'Active' || (keepSiteId && s.id === keepSiteId));
+    }
+
     function openTxModal(txId = null, preSiteId = null, preType = 'expense') {
       if (txId) {
         const existingTx = state.db.transactions.find(t => t.id === txId);
@@ -5562,9 +5566,17 @@
         return;
       }
 
+      const existingTx = txId ? state.db.transactions.find(t => t.id === txId) : null;
+      const keepId = existingTx ? existingTx.siteId : (preSiteId || '');
+      const selectableSites = getSelectableSites(keepId);
+      if (!txId && selectableSites.length === 0) {
+        showToast('No Active sites. Set a site to Active to add new entries.');
+        return;
+      }
+
       const siteSelect = document.getElementById('txSiteId');
-      siteSelect.innerHTML = state.db.sites
-        .map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)} (${escapeHTML(s.clientName)})</option>`)
+      siteSelect.innerHTML = selectableSites
+        .map(s => `<option value="${escapeHTML(s.id)}">${escapeHTML(s.name)} (${escapeHTML(s.clientName)})${s.status !== 'Active' ? ` [${escapeHTML(s.status)}]` : ''}</option>`)
         .join('');
 
       const srcWarnEl = document.getElementById('txSourceWarn');
